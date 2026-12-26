@@ -1,0 +1,31 @@
+# Local secrets & configuration (NEVER commit)
+config.json
+.env
+*.env
+
+# Local user data, history, databases & logs
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+pip-install.log
+file_index.db
+
+# Python & virtual environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Builds & personal binaries
+build/
+dist/
+exes/
+*.exe
+*.spec
+
+# Personal screenshots
+assets/screenshots/
+assets/sample_screen.jpg

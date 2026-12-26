@@ -1,0 +1,1 @@
+"""Hero UI: Spotlight-style floating HUD and system tray."""

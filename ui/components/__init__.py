@@ -1,0 +1,1 @@
+"""Reusable HUD components: chat bubbles, markdown renderer, toasts."""

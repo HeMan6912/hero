@@ -1,0 +1,1 @@
+"""Hero audio subsystem: push-to-talk capture and neural TTS."""
