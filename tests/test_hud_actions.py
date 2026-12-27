@@ -150,11 +150,11 @@ class HUDActionsTest(unittest.TestCase):
                 store.close()
 
     def test_windows_dotpath_backslash_preserved_in_markdown_bubble(self):
-        sample = r"Open requested for C:\Users\heman\.hero\captures\capture-test.png."
+        sample = r"Open requested for C:\Users\demo\.hero\captures\capture-test.png."
         self.window.begin_assistant()
         self.window.on_finished(sample)
         rendered = self.window._bubbles[-1]._markdown.toPlainText()
-        self.assertIn(r"C:\Users\heman\.hero\captures\capture-test.png", rendered)
+        self.assertIn(r"C:\Users\demo\.hero\captures\capture-test.png", rendered)
 
     def test_settings_panel_populate_save_and_reset(self):
         import main

@@ -135,4 +135,4 @@ Hero can toggle its own settings directly:
 - **Wake word activates too easily:** Raise `voice.wake_confidence` in `config.json` (default `0.85`; try `0.90`), or say `"turn off wake word"`.
 - **Voice transcription fails:** Check internet connection and verify `GEMINI_API_KEY` or `GROQ_API_KEY` is configured.
 - **Cannot click/type inside an Admin window:** Windows blocks non-admin apps from controlling elevated windows (UIPI).
-- **Reset Hero cleanly:** Run `stop_hero.bat`, delete `config.json` to regenerate defaults from `config.example.json`, and run `launch_hero.bat`.
+- **Reset Hero cleanly:** Double-click `Hero.bat` to stop Hero, delete `config.json` to regenerate defaults from `config.example.json`, and double-click `Hero.bat` again to start.

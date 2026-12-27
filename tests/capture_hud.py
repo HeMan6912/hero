@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import time
 
@@ -17,7 +18,7 @@ except Exception:
     except Exception:
         pass
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else r"C:\Users\heman\AppData\Local\Temp\hero-ui.png"
+OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.environ.get("TEMP", "."), "hero-ui.png")
 HOTKEY = "ctrl+space"
 
 

@@ -39,8 +39,6 @@ _APPS = frozenset({
     "spotify", "word", "excel", "outlook", "camera", "whatsapp",
     "photos", "windows photos", "photos app",
     "brave", "brave browser",
-    "antigravity", "antigravity ide", "antigravity id",
-    "anti-gravity", "anti-gravity ide", "anti-gravity id",
     "ai", "my ai", "comet", "comet browser",
     "my phone", "phone link", "start my phone", "phone",
     "hpa", "hpa assistant", "minecraft game",
@@ -160,8 +158,6 @@ _PHONETIC_TYPOS = {
     r"\bblue\s+tooth\b": "bluetooth",
     r"\bnotepd\b": "notepad",
     r"\bnotepadd\b": "notepad",
-    r"\banti-gravity\b": "antigravity",
-    r"\banti\s+gravity\b": "antigravity",
     r"\bcmd\s+prompt\b": "cmd",
     r"\btas\s+manager\b": "task manager",
     r"\bloc\s+(pc|computer|screen|workstation)\b": r"lock \1",
@@ -1304,7 +1300,7 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
         "ai coding sessions", "list coding sessions", "dev sessions",
     }:
         return _call("coding_sessions", action="list")
-    m_cs = re.fullmatch(r"focus (?:coding |ide )?(?:session )?(antigravity|vscode|vs code|cursor|claude|codex|opencode|windsurf)", lower)
+    m_cs = re.fullmatch(r"focus (?:coding |ide )?(?:session )?(vscode|vs code|cursor|claude|codex|opencode|windsurf)", lower)
     if m_cs:
         return _call("coding_sessions", action="focus", target=m_cs[1])
     if lower in {"show notch", "open notch", "enable notch"}:

@@ -1009,7 +1009,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
         name="coding_sessions",
         description=(
             "Monitor active AI coding agents & IDEs running on Windows "
-            "(Antigravity IDE, VS Code, Cursor, Claude Code, Codex, OpenCode, Copilot CLI) "
+            "(VS Code, Cursor, Claude Code, Codex, OpenCode, Copilot CLI) "
             "and focus/switch to any session window."
         ),
         parameters={

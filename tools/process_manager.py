@@ -21,7 +21,7 @@ def _is_project_main(arg: str, proc, main_py: str) -> bool:
         return True
     if os.path.isabs(arg) or Path(arg).name.lower() != "main.py":
         return False
-    # launch_hero.bat runs `pythonw main.py` from the project directory, so
+    # Hero.bat / pythonw may invoke `main.py` from the project directory, so
     # the argument is relative. Resolve it against the process's own working
     # directory — never against ours — so only this project's instance matches.
     try:

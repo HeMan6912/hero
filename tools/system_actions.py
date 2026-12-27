@@ -39,9 +39,6 @@ APP_ALIASES = {
     "word": "winword", "excel": "excel", "outlook": "outlook",
     "photos": "ms-photos:", "windows photos": "ms-photos:", "camera": "microsoft.windows.camera:", "whatsapp": "whatsapp:",
     "brave": "brave", "brave browser": "brave",
-    "antigravity": "Antigravity IDE", "antigravity ide": "Antigravity IDE",
-    "antigravity id": "Antigravity IDE", "anti-gravity": "Antigravity IDE",
-    "anti-gravity ide": "Antigravity IDE", "anti-gravity id": "Antigravity IDE",
     "ai": "https://gemini.google.com",
     "my ai": "https://gemini.google.com",
     "comet": "comet", "comet browser": "comet",
@@ -547,11 +544,6 @@ def _resolve_app(app_name: str) -> str | None:
             if p.exists():
                 return str(p)
     # Specific known installation paths
-    if "antigravity" in cleaned or "anti-gravity" in cleaned:
-        for p in (Path(r"E:\Antigravity IDE\Antigravity IDE.exe"),
-                  Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Antigravity IDE/_/Antigravity IDE.exe"):
-            if p.exists():
-                return str(p)
     for suffix in ("", ".exe", ".cmd", ".bat"):
         found = shutil.which(target + suffix)
         if found:

@@ -80,8 +80,6 @@ class CommandVariationTests(unittest.TestCase):
             ("open setting", "open_item", {"target": "setting"}),
             ("open camra", "launch_application", {"app_name": "camera"}),
             ("open whats app", "launch_application", {"app_name": "whatsapp"}),
-            ("open antigravity", "launch_application", {"app_name": "antigravity"}),
-            ("open anti gravity", "launch_application", {"app_name": "antigravity"}),
         ]
         for text, name, args in cases:
             with self.subTest(text=text):

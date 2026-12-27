@@ -401,7 +401,6 @@ class TopNotchIsland(QWidget):
             return ""
         low = clean.lower()
         aliases = {
-            "antigravity ide": "Antigravity",
             "visual studio code": "VS Code",
             "google chrome": "Chrome",
             "microsoft edge": "Edge",
