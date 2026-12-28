@@ -95,7 +95,8 @@ def test_registry() -> None:
         "record_screen", "pick_color", "media_toolkit", "qr_tool",
         "translate_screen_or_text", "manage_files", "send_hotkey", "launch_workspace",
         "save_screen_image", "bluetooth_devices", "wifi_devices", "audio_devices", "schedule_action",
-        "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions",
+        "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions", "shorts_mode", "handsfree_mode",
+        "find_and_act", "quick_media_pdf", "app_shortcuts", "autopilot_routine", "command_pack",
     }
     check("all tools registered", set(registry.names) == expected)
     declarations = registry.gemini_declarations()
@@ -294,7 +295,12 @@ def main() -> None:
     test_memory_backend()
     test_int8_encoder()
     test_gui_boot()
-    print(f"\nALL {PASS} CHECKS PASSED")
+    print(f"\nALL {PASS} CHECKS PASSED", flush=True)
+    # Offscreen PyQt6 on Windows can trigger a native teardown fault (0xC0000409)
+    # after Python exits; flush output and exit cleanly once every check passed.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":

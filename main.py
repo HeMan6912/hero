@@ -47,6 +47,7 @@ from tools.vision_tools import SnipOverlay, capture_full_screen, discard_capture
 from ui.apps_dock_dot import LiveAppsDot
 from ui.components.hud_widgets import MiniEdgeOrb
 from ui.notch_island import TopNotchIsland
+from ui.handsfree_grid import HandsFreeGridOverlay
 from ui.skydive_overlay import SkydiveOverlay
 from ui.spotlight_window import SpotlightWindow
 from ui.system_tray import SystemTray
@@ -93,6 +94,7 @@ class HeroApp(QObject):
         self._last_clipboard_seen = ""
         self.edge_orb = MiniEdgeOrb(getattr(self.cfg.ui, "dock_side", "right"))
         self.skydive_overlay = SkydiveOverlay()
+        self.handsfree_grid = HandsFreeGridOverlay()
         self.notch = TopNotchIsland()
         self.apps_dot = LiveAppsDot()
         self._dictate_pending = False
@@ -103,6 +105,10 @@ class HeroApp(QObject):
         self._live_apps_timer = QTimer(self)
         self._live_apps_timer.setInterval(3000)
         self._live_apps_timer.timeout.connect(self._refresh_live_apps_tick)
+        self._routine_timer = QTimer(self)
+        self._routine_timer.setInterval(30000)
+        self._routine_timer.timeout.connect(self._check_autopilot_routines)
+        self._routine_timer.start()
         self._summon_hotkey_handle = None
         self._timer_pill_timer = QTimer(self)
         self._timer_pill_timer.setInterval(1000)
@@ -1230,6 +1236,27 @@ class HeroApp(QObject):
             log.info("Toggle hotkey armed: %s", hotkey)
         except Exception as exc:
             log.warning("Could not register toggle hotkey %s: %s", hotkey, exc)
+            if hotkey.strip().lower() != "ctrl+space":
+                try:
+                    self._summon_hotkey_handle = keyboard.add_hotkey(
+                        "ctrl+space",
+                        lambda: self._bridge.triggered.emit("toggle"),
+                        suppress=True,
+                    )
+                    log.info("Toggle hotkey fell back to safe default: ctrl+space")
+                except Exception as fb_exc:
+                    log.warning("Fallback toggle hotkey ctrl+space also failed: %s", fb_exc)
+
+    def _check_autopilot_routines(self) -> None:
+        try:
+            from tools.power_suite import check_due_routines_sync
+
+            fired = check_due_routines_sync()
+            if fired and hasattr(self, "window"):
+                for note in fired:
+                    self.window.show_toast(note)
+        except Exception:
+            pass
 
     def _populate_settings(self) -> None:
         self.window.set_settings_values(self.cfg.model_dump())
@@ -1497,6 +1524,69 @@ class HeroApp(QObject):
                 self.skydive_overlay.set_banner(txt)
                 if getattr(self, "notch", None) is not None:
                     self.notch.set_status(txt or "Hero", busy=bool(txt))
+            elif action == "status":
+                txt = str(data.get("text") or "Hero")
+                if getattr(self, "notch", None) is not None:
+                    self.notch.set_status(txt, busy=(txt != "Hero"))
+            elif action == "shorts_live":
+                msg = str(data.get("text") or "").strip()
+                if msg and hasattr(self.window, "_bubbles"):
+                    from ui.components.chat_bubble import ChatBubble
+
+                    bubble = getattr(self, "_shorts_live_bubble", None)
+                    try:
+                        valid = bubble is not None and bubble in self.window._bubbles
+                    except Exception:
+                        valid = False
+                    if not valid:
+                        self.window._empty_hint.hide()
+                        bubble = ChatBubble("assistant", self.window._ui)
+                        self.window._add_bubble(bubble)
+                        self._shorts_live_bubble = bubble
+                    bubble.finish(msg)
+                    bubble.set_status("Live")
+                    if getattr(self, "notch", None) is not None:
+                        scrolls = int(data.get("scrolls", 0))
+                        notch_txt = str(data.get("notch") or f"SHORTS · {scrolls} scroll{'s' if scrolls != 1 else ''}")
+                        self.notch.set_status(notch_txt, busy=True)
+            elif action == "shorts_done":
+                self._shorts_live_bubble = None
+                if getattr(self, "notch", None) is not None:
+                    self.notch.set_status("Hero", busy=False)
+            elif action == "handsfree_grid":
+                if getattr(self, "handsfree_grid", None) is not None:
+                    if data.get("visible") and data.get("rect"):
+                        self.handsfree_grid.show_rect(
+                            tuple(int(v) for v in data["rect"]),
+                            depth=int(data.get("depth") or 0),
+                        )
+                    else:
+                        self.handsfree_grid.hide_grid()
+            elif action == "handsfree_live":
+                msg = str(data.get("text") or "").strip()
+                if msg and hasattr(self.window, "_bubbles"):
+                    from ui.components.chat_bubble import ChatBubble
+
+                    bubble = getattr(self, "_handsfree_live_bubble", None)
+                    try:
+                        valid = bubble is not None and bubble in self.window._bubbles
+                    except Exception:
+                        valid = False
+                    if not valid:
+                        self.window._empty_hint.hide()
+                        bubble = ChatBubble("assistant", self.window._ui)
+                        self.window._add_bubble(bubble)
+                        self._handsfree_live_bubble = bubble
+                    bubble.finish(msg)
+                    bubble.set_status("Live")
+                if getattr(self, "notch", None) is not None:
+                    self.notch.set_status(str(data.get("notch") or "HANDSFREE"), busy=True)
+            elif action == "handsfree_done":
+                self._handsfree_live_bubble = None
+                if getattr(self, "handsfree_grid", None) is not None:
+                    self.handsfree_grid.hide_grid()
+                if getattr(self, "notch", None) is not None:
+                    self.notch.set_status("Hero", busy=False)
             elif action == "cursor":
                 self.skydive_overlay.move_ai_cursor(
                     int(data.get("x") or 0),
@@ -1802,6 +1892,13 @@ class HeroApp(QObject):
         try:
             request_skydive_stop()
             self.skydive_overlay.close()
+        except Exception:
+            pass
+        try:
+            from tools.handsfree_mode import stop_handsfree_mode_sync
+
+            stop_handsfree_mode_sync()
+            self.handsfree_grid.close()
         except Exception:
             pass
         self.voice.stop()

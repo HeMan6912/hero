@@ -25,7 +25,8 @@ ACTION_TOOLS = frozenset({
     "record_screen", "pick_color", "media_toolkit", "qr_tool",
     "translate_screen_or_text", "manage_files", "send_hotkey", "launch_workspace",
     "save_screen_image", "bluetooth_devices", "wifi_devices", "audio_devices", "schedule_action",
-    "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions",
+    "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions", "shorts_mode", "handsfree_mode",
+    "find_and_act", "quick_media_pdf", "app_shortcuts", "autopilot_routine", "command_pack",
 })
 
 # Deliberately finite: arbitrary "open ..." must never become an executable.
@@ -39,6 +40,8 @@ _APPS = frozenset({
     "spotify", "word", "excel", "outlook", "camera", "whatsapp",
     "photos", "windows photos", "photos app",
     "brave", "brave browser",
+    "antigravity", "antigravity ide", "antigravity id",
+    "anti-gravity", "anti-gravity ide", "anti-gravity id",
     "ai", "my ai", "comet", "comet browser",
     "my phone", "phone link", "start my phone", "phone",
     "hpa", "hpa assistant", "minecraft game",
@@ -158,6 +161,8 @@ _PHONETIC_TYPOS = {
     r"\bblue\s+tooth\b": "bluetooth",
     r"\bnotepd\b": "notepad",
     r"\bnotepadd\b": "notepad",
+    r"\banti-gravity\b": "antigravity",
+    r"\banti\s+gravity\b": "antigravity",
     r"\bcmd\s+prompt\b": "cmd",
     r"\btas\s+manager\b": "task manager",
     r"\bloc\s+(pc|computer|screen|workstation)\b": r"lock \1",
@@ -263,6 +268,70 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
             "close hero app", "quit hero app", "exit hero app",
         }:
             return _call("hero_ui", action="quit")
+
+        # Shorts / Reels auto-scroll mode (alternates Gemini <-> Groq every 5s, weekly cleanup)
+        _low_sr = low_math.rstrip(".! ")
+        if _low_sr in {
+            "shorts mode", "reels mode", "shorts and reels mode", "shorts or reels mode",
+            "start shorts mode", "start reels mode", "enable shorts mode", "enable reels mode",
+            "turn on shorts mode", "turn on reels mode", "open shorts mode", "open reels mode",
+            "go to shorts mode", "go to reels mode", "start shorts and reels mode",
+        }:
+            return _call("shorts_mode", action="start")
+        if _low_sr in {
+            "exit shorts mode", "exit reels mode", "stop shorts mode", "stop reels mode",
+            "turn off shorts mode", "turn off reels mode", "disable shorts mode", "disable reels mode",
+            "exit the mode", "exit mode", "stop the mode", "close shorts mode", "close reels mode",
+            "stop auto scroll", "stop auto scrolling", "stop shorts", "stop reels",
+        }:
+            return _call("shorts_mode", action="stop")
+        if _low_sr in {"shorts mode status", "reels mode status", "is shorts mode on", "is reels mode on"}:
+            return _call("shorts_mode", action="status")
+
+        # Advanced Voice Mouse / Hands-Free PC Mode
+        if _low_sr in {
+            "hands free mode", "handsfree mode", "voice mouse mode", "voice mouse",
+            "start hands free mode", "start handsfree mode", "start voice mouse",
+            "start voice mouse mode", "turn on hands free mode", "turn on handsfree mode",
+            "turn on voice mouse", "turn on voice mouse mode", "enable hands free mode",
+            "enable voice mouse", "go to hands free mode", "go to voice mouse mode",
+            "open hands free mode", "open voice mouse",
+        }:
+            return _call("handsfree_mode", action="start")
+        if _low_sr in {
+            "exit hands free mode", "exit handsfree mode", "stop hands free mode",
+            "stop handsfree mode", "turn off hands free mode", "turn off handsfree mode",
+            "disable hands free mode", "disable voice mouse", "exit voice mouse",
+            "exit voice mouse mode", "stop voice mouse", "stop voice mouse mode",
+            "turn off voice mouse", "turn off voice mouse mode",
+        }:
+            return _call("handsfree_mode", action="stop")
+        if _low_sr in {"hands free mode status", "voice mouse status", "is hands free mode on"}:
+            return _call("handsfree_mode", action="status")
+
+        # App-aware smart shortcuts panel (#5)
+        if _low_sr in {
+            "app shortcuts", "smart shortcuts", "show shortcuts", "shortcuts for this app",
+            "active app shortcuts", "what are the shortcuts", "cheat sheet", "shortcut panel",
+        }:
+            return _call("app_shortcuts", action="show")
+        m_sc_for = re.fullmatch(r"(?:show\s+)?shortcuts\s+for\s+(.+)", _low_sr)
+        if m_sc_for:
+            return _call("app_shortcuts", action="show", app_name=m_sc_for[1].strip())
+
+        # Autopilot routines quick list (#6)
+        if _low_sr in {"my routines", "list routines", "show routines", "autopilot routines"}:
+            return _call("autopilot_routine", action="list")
+
+        # Also support unambiguous File Explorer / Properties / options / toolbar commands in normal mode.
+        try:
+            from tools.handsfree_mode import match_normal_explorer_command
+
+            _exp_args = match_normal_explorer_command(_low_sr)
+            if _exp_args is not None:
+                return _call("handsfree_mode", **_exp_args)
+        except Exception:
+            pass
 
         # Toggle Hero's own features: "go to dictate mode", "turn off dictate mode", "turn of dictate mode", "enable live talk"
         m_hero_toggle = re.fullmatch(
@@ -1300,7 +1369,7 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
         "ai coding sessions", "list coding sessions", "dev sessions",
     }:
         return _call("coding_sessions", action="list")
-    m_cs = re.fullmatch(r"focus (?:coding |ide )?(?:session )?(vscode|vs code|cursor|claude|codex|opencode|windsurf)", lower)
+    m_cs = re.fullmatch(r"focus (?:coding |ide )?(?:session )?(antigravity|vscode|vs code|cursor|claude|codex|opencode|windsurf)", lower)
     if m_cs:
         return _call("coding_sessions", action="focus", target=m_cs[1])
     if lower in {"show notch", "open notch", "enable notch"}:
@@ -1319,6 +1388,15 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
     img_dl = _match_screen_image_download(lower)
     if img_dl is not None:
         return img_dl
+
+    try:
+        from tools.command_pack_500 import match_command_pack
+
+        pack_call = match_command_pack(raw_strip or lower)
+        if pack_call is not None:
+            return pack_call
+    except Exception:
+        pass
 
     return None
 

@@ -290,8 +290,8 @@ class TopNotchIsland(QWidget):
             self.hide()
 
     def _on_hover_expand(self) -> None:
-        if not self._chat_open and not self._dragged and self.underMouse():
-            self._expand()
+        # Keep the compact Notch pill clean; main Hero chat opens on tap or file drop.
+        return
 
     def _is_top_docked(self) -> bool:
         return True
@@ -401,6 +401,7 @@ class TopNotchIsland(QWidget):
             return ""
         low = clean.lower()
         aliases = {
+            "antigravity ide": "Antigravity",
             "visual studio code": "VS Code",
             "google chrome": "Chrome",
             "microsoft edge": "Edge",
@@ -579,7 +580,7 @@ class TopNotchIsland(QWidget):
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls() and any(u.isLocalFile() for u in event.mimeData().urls()):
             self._drag_hover = True
-            self._expand()
+            self.update()
             event.acceptProposedAction()
 
     def dragLeaveEvent(self, event) -> None:
@@ -590,6 +591,7 @@ class TopNotchIsland(QWidget):
         self._drag_hover = False
         paths = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
         if paths:
+            self._collapse()
             self.files_dropped.emit(paths)
             event.acceptProposedAction()
         self.update()

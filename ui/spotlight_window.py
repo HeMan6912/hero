@@ -157,6 +157,18 @@ def _kbd_chip(text: str) -> QLabel:
     return chip
 
 
+class _AutoFitStack(QStackedWidget):
+    """QStackedWidget sized strictly to its visible tab page so tabs have no bottom gap."""
+
+    def sizeHint(self):
+        cur = self.currentWidget()
+        return cur.sizeHint() if cur is not None else super().sizeHint()
+
+    def minimumSizeHint(self):
+        cur = self.currentWidget()
+        return cur.minimumSizeHint() if cur is not None else super().minimumSizeHint()
+
+
 class InputEdit(QTextEdit):
     submitted = pyqtSignal()
     escape_pressed = pyqtSignal()
@@ -961,7 +973,7 @@ class SpotlightWindow(QWidget):
         self._input.setPlainText(prompt)
         self._submit()
 
-    def _focus_input(self) -> None:
+    def _focus_input(self, *, force: bool = False) -> None:
         if not self.isVisible() or QApplication.activeModalWidget() is not None:
             return
         try:
@@ -970,10 +982,16 @@ class SpotlightWindow(QWidget):
         except Exception:
             pass
         fw = QApplication.focusWidget()
-        if isinstance(fw, (QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox)):
+        if not force and isinstance(fw, (QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox)):
             return
-        if fw is not self._input:
+        if fw is not self._input or force:
             self._input.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
+            try:
+                cur = self._input.textCursor()
+                cur.movePosition(cur.MoveOperation.End)
+                self._input.setTextCursor(cur)
+            except Exception:
+                pass
 
     def eventFilter(self, obj, event) -> bool:
         etype = event.type()
@@ -1187,13 +1205,28 @@ class SpotlightWindow(QWidget):
         self.raise_()
         self.activateWindow()
         try:
+            import ctypes
             import win32gui
-            win32gui.SetForegroundWindow(int(self.winId()))
+            import win32process
+
+            hwnd = int(self.winId())
+            fg = win32gui.GetForegroundWindow()
+            cur_tid = ctypes.windll.kernel32.GetCurrentThreadId()
+            fg_tid = win32process.GetWindowThreadProcessId(fg)[0] if fg else 0
+            attached = False
+            try:
+                if fg_tid and fg_tid != cur_tid:
+                    attached = bool(ctypes.windll.user32.AttachThreadInput(fg_tid, cur_tid, True))
+                win32gui.BringWindowToTop(hwnd)
+                win32gui.SetForegroundWindow(hwnd)
+            finally:
+                if attached:
+                    ctypes.windll.user32.AttachThreadInput(fg_tid, cur_tid, False)
         except Exception:
             pass
-        self._input.setFocus(Qt.FocusReason.ActiveWindowFocusReason)
-        QTimer.singleShot(25, self._focus_input)
-        QTimer.singleShot(max(60, int(getattr(self._ui, "fade_ms", 140) or 0) + 25), self._focus_input)
+        self._focus_input(force=True)
+        QTimer.singleShot(30, lambda: self._focus_input(force=True))
+        QTimer.singleShot(max(90, int(getattr(self._ui, "fade_ms", 140) or 0) + 30), lambda: self._focus_input(force=True))
         apply_windows_glass(int(self.winId()))
         self._fade.setStartValue(0.0)
         self._fade.setEndValue(self._base_opacity)
@@ -2278,7 +2311,8 @@ class SpotlightWindow(QWidget):
         tab_bar.setContentsMargins(0, 0, 0, 0)
         tab_bar.setSpacing(3)
         self._settings_tab_btns: list[QPushButton] = []
-        self._settings_stack = QStackedWidget()
+        self._settings_stack = _AutoFitStack()
+        self._settings_stack.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         tab_btn_css = (
             "QPushButton { background: transparent; color: #7e89b3;"
             " border: 1px solid transparent; border-radius: 7px;"
@@ -2290,6 +2324,7 @@ class SpotlightWindow(QWidget):
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setAlignment(Qt.AlignmentFlag.AlignTop)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._settings_scroll = scroll
@@ -2329,8 +2364,9 @@ class SpotlightWindow(QWidget):
         )
         self._settings_body = body
         body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(0, 2, 4, 8)
-        body_layout.setSpacing(6)
+        body_layout.setContentsMargins(0, 2, 4, 2)
+        body_layout.setSpacing(4)
+        body_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         body_layout.addWidget(self._settings_stack)
 
         def _lbl(text: str) -> QLabel:
@@ -2365,9 +2401,11 @@ class SpotlightWindow(QWidget):
             self._settings_tab_btns.append(btn)
             tab_bar.addWidget(btn)
             page = QWidget()
+            page.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             pl = QVBoxLayout(page)
             pl.setContentsMargins(0, 0, 0, 0)
             pl.setSpacing(6)
+            pl.setAlignment(Qt.AlignmentFlag.AlignTop)
             self._settings_stack.addWidget(page)
             return pl
 
@@ -2668,7 +2706,6 @@ class SpotlightWindow(QWidget):
         gen_actions.addWidget(cfg_btn)
         gen_actions.addStretch(1)
         p_gen.addLayout(gen_actions)
-        p_gen.addStretch(1)
 
         # ---------------- Tab 1: AI
         p_ai = _make_tab("AI")
@@ -2792,7 +2829,6 @@ class SpotlightWindow(QWidget):
             self._set_compat_enabled.setChecked(True)
 
         self._set_compat_preset.currentIndexChanged.connect(_on_compat_preset_changed)
-        p_ai.addStretch(1)
 
         # ---------------- Tab 2: Voice
         p_voice = _make_tab("Voice")
@@ -2863,7 +2899,6 @@ class SpotlightWindow(QWidget):
         for r in ("-20%", "-10%", "+0%", "+15%", "+30%"):
             self._set_tts_rate.addItem(r, r)
         f_tts.addRow(_lbl("Speech speed"), self._set_tts_rate)
-        p_voice.addStretch(1)
 
         # ---------------- Tab 3: Memory & Facts
         p_mem = _make_tab("Memory")
@@ -2926,7 +2961,6 @@ class SpotlightWindow(QWidget):
         )
         clear_hist_btn.clicked.connect(self.clear_all_history_requested.emit)
         p_mem.addWidget(clear_hist_btn)
-        p_mem.addStretch(1)
 
         # ---------------- Tab 4: Tools & Maintenance
         p_tools = _make_tab("Tools")
@@ -2997,7 +3031,6 @@ class SpotlightWindow(QWidget):
         maint_row.addWidget(log_btn)
         maint_row.addStretch(1)
         p_tools.addLayout(maint_row)
-        p_tools.addStretch(1)
 
         # ---------------- Tab 5: Everyday Features & Custom Macros
         p_feat = _make_tab("Features")
@@ -3041,7 +3074,6 @@ class SpotlightWindow(QWidget):
         self._macros_list_layout.setSpacing(4)
         self._macros_list_layout.addStretch(1)
         p_feat.addWidget(self._macros_list_wrap)
-        p_feat.addStretch(1)
 
         # ---------------- Tab 6: Advanced Settings
         p_adv = _make_tab("Advanced")
@@ -3064,7 +3096,6 @@ class SpotlightWindow(QWidget):
         f_adv.addRow("", self._set_feat_doc_auto_extract)
         self._set_feat_arduino = QCheckBox("Arduino & COM serial port helper")
         f_adv.addRow("", self._set_feat_arduino)
-        p_adv.addStretch(1)
 
         tab_bar.addStretch(1)
         outer.addLayout(tab_bar)
@@ -3076,10 +3107,21 @@ class SpotlightWindow(QWidget):
 
     def _switch_settings_tab(self, index: int) -> None:
         self._settings_stack.setCurrentIndex(index)
+        for i in range(self._settings_stack.count()):
+            page = self._settings_stack.widget(i)
+            if page is not None:
+                page.setSizePolicy(
+                    QSizePolicy.Policy.Preferred,
+                    QSizePolicy.Policy.Maximum if i == index else QSizePolicy.Policy.Ignored,
+                )
         for idx, btn in enumerate(self._settings_tab_btns):
             btn.blockSignals(True)
             btn.setChecked(idx == index)
             btn.blockSignals(False)
+        self._settings_stack.updateGeometry()
+        self._settings_body.adjustSize()
+        if hasattr(self, "_settings_scroll"):
+            self._settings_scroll.verticalScrollBar().setValue(0)
         self._sync_height_soon()
 
     def _on_add_fact_clicked(self) -> None:

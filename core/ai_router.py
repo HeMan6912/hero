@@ -323,7 +323,18 @@ class AIRouter(QObject):
                 active = next((a for a in self._live_apps if a.get("is_active")), None)
                 if active and active.get("hwnd"):
                     self._turn_target = int(active["hwnd"])
-            local_call = match_local_command(text, images)
+            local_call = None
+            try:
+                from tools.handsfree_mode import is_handsfree_mode_active, match_handsfree_command
+
+                if is_handsfree_mode_active():
+                    hf_args = match_handsfree_command(text)
+                    if hf_args is not None:
+                        local_call = ToolCall(name="handsfree_mode", args=hf_args)
+            except Exception:
+                pass
+            if local_call is None:
+                local_call = match_local_command(text, images)
             if local_call is None:
                 local_call = match_multitask_action(text)
             self_train = self._supports_self_training()
@@ -350,6 +361,14 @@ class AIRouter(QObject):
                     else:
                         local_sequence = [ToolCall(name=n, args=a) for n, a in learned_seq]
             if local_call is not None:
+                # Automatically stop Shorts/Reels mode whenever any other command is issued.
+                if local_call.name != "shorts_mode":
+                    try:
+                        from tools.shorts_mode import stop_shorts_mode_sync
+
+                        stop_shorts_mode_sync()
+                    except Exception:
+                        pass
                 self.history.append(Message(role="user", text=text, images=images))
                 local_call.call_id = f"local-{time.monotonic_ns()}"
                 self.history.append(Message(role="assistant", tool_calls=[local_call]))
@@ -362,6 +381,13 @@ class AIRouter(QObject):
                 self._finish_reply(self._local_reply(result))
             else:
                 if local_sequence is not None:
+                    # Stop Shorts/Reels mode when a multi-step command starts.
+                    try:
+                        from tools.shorts_mode import stop_shorts_mode_sync
+
+                        stop_shorts_mode_sync()
+                    except Exception:
+                        pass
                     self.history.append(Message(role="user", text=text, images=images))
                     for call in local_sequence:
                         call.call_id = f"local-{time.monotonic_ns()}"

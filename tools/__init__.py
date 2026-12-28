@@ -48,6 +48,10 @@ from tools.connectivity_audio import audio_devices, bluetooth_devices, wifi_devi
 from tools.advanced_controls import launch_workspace, manage_files, schedule_action, send_hotkey
 from tools.jarvis_pc import inspect_pc, pc_control
 from tools.skydive import skydive_overlay, skydive_pilot
+from tools.shorts_mode import shorts_mode
+from tools.handsfree_mode import handsfree_mode
+from tools.power_suite import app_shortcuts, autopilot_routine, find_and_act, quick_media_pdf
+from tools.command_pack_500 import command_pack
 from tools.notch_features import coding_sessions
 from tools.productivity_tools import (
     arduino_tool,
@@ -307,7 +311,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
     ))
     registry.register(ToolSpec(
         name="play_music",
-        description="Find a song in the user's music collection (B:\\MUSICS or Music folder) and open it in the default player; playback itself is not verified. Opens a random track when no song is named.",
+        description="Find a song in the user's Music folder and open it in the default player; playback itself is not verified. Opens a random track when no song is named.",
         parameters={
             "type": "object",
             "properties": {
@@ -1009,7 +1013,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
         name="coding_sessions",
         description=(
             "Monitor active AI coding agents & IDEs running on Windows "
-            "(VS Code, Cursor, Claude Code, Codex, OpenCode, Copilot CLI) "
+            "(Antigravity IDE, VS Code, Cursor, Claude Code, Codex, OpenCode, Copilot CLI) "
             "and focus/switch to any session window."
         ),
         parameters={
@@ -1021,5 +1025,148 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
             "required": ["action"],
         },
         handler=coding_sessions,
+    ))
+    registry.register(ToolSpec(
+        name="shorts_mode",
+        description=(
+            "Start, stop, or inspect Shorts / Reels auto-scroll mode. Uses pixel progress-bar "
+            "velocity + Gemini Vision ad skipping, auto-deletes screenshots older than 7 days, "
+            "and stops on 'exit the mode'."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "stop", "status"]},
+            },
+            "required": ["action"],
+        },
+        handler=shorts_mode,
+    ))
+    registry.register(ToolSpec(
+        name="handsfree_mode",
+        description=(
+            "Advanced Voice Mouse / Hands-Free PC Mode with a click-through 3x3 recursive "
+            "numbered grid (1-9), click/double/right/drag, directional steering, auto-scroll, "
+            "and common keyboard shortcuts."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "start", "stop", "status", "show_grid", "hide_grid", "reset_grid", "zoom_out",
+                        "zoom_cell", "click_cell", "double_click_cell", "triple_click_cell",
+                        "right_click_cell", "middle_click_cell", "drag_cells", "drag_dir", "draw",
+                        "click", "double_click", "triple_click", "right_click", "middle_click",
+                        "mouse_down", "mouse_up", "move", "jump", "goto_folder", "scroll", "auto_scroll",
+                        "stop_scroll", "shortcut",
+                    ],
+                },
+                "cell": {"type": "integer", "description": "Grid cell 1..9."},
+                "target_cell": {"type": "integer", "description": "Destination cell 1..9 for drag."},
+                "direction": {"type": "string", "description": "up, down, left, right."},
+                "step": {"type": "string", "description": "tiny, small, medium, big, far."},
+                "target": {"type": "string", "description": "Shortcut name or jump target."},
+            },
+            "required": ["action"],
+        },
+        handler=handsfree_mode,
+    ))
+    registry.register(ToolSpec(
+        name="find_and_act",
+        description=(
+            "Smart file search across user folders (Downloads, Desktop, Documents, Pictures, "
+            "Videos, Music, OneDrive folders) by keyword, file type, or recency (days), with "
+            "instant actions: find, open, reveal, copy_path, or zip."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Filename/folder keywords."},
+                "action": {"type": "string", "enum": ["find", "open", "reveal", "copy_path", "zip"]},
+                "file_type": {"type": "string", "description": "Optional type (pdf, image, video, audio, zip, doc, code) or extension."},
+                "days": {"type": "integer", "description": "Only files modified within the last N days."},
+            },
+            "required": ["action"],
+        },
+        handler=find_and_act,
+    ))
+    registry.register(ToolSpec(
+        name="quick_media_pdf",
+        description=(
+            "Local zero-install media, image, archive, and PDF toolkit: images_to_pdf, "
+            "convert_image, compress_image, zip, unzip, or image_info."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["images_to_pdf", "convert_image", "compress_image", "zip", "unzip", "image_info"]},
+                "paths": {"type": "array", "items": {"type": "string"}, "description": "List of input file paths."},
+                "target": {"type": "string", "description": "Single input file/folder path."},
+                "output_format": {"type": "string", "description": "Target format for convert_image (png, jpg, webp, bmp, tiff)."},
+                "quality": {"type": "integer", "description": "JPEG quality 10-95 for compress_image."},
+                "scale": {"type": "number", "description": "Resize scale 0.1-1.0 for compress_image."},
+            },
+            "required": ["action"],
+        },
+        handler=quick_media_pdf,
+    ))
+    registry.register(ToolSpec(
+        name="app_shortcuts",
+        description=(
+            "App-aware smart shortcuts for any app on Windows (Chrome/Edge/Brave/Firefox, "
+            "File Explorer, VS Code/Antigravity/IDE, Terminal, Office, Notepad, Media Players, "
+            "Chat apps, and universal Windows fallback). Can show or run any listed shortcut."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["show", "run"]},
+                "app_name": {"type": "string", "description": "Optional app name; defaults to active foreground app."},
+                "run_shortcut": {"type": "string", "description": "Shortcut label or combo when action='run'."},
+            },
+            "required": ["action"],
+        },
+        handler=app_shortcuts,
+    ))
+    registry.register(ToolSpec(
+        name="autopilot_routine",
+        description=(
+            "Create, list, toggle, remove, or immediately run scheduled autopilot routines "
+            "triggered by daily time (HH:MM), low battery (<= pct unplugged), or app open (exe name)."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["add", "list", "remove", "toggle", "run_now"]},
+                "name": {"type": "string", "description": "Unique routine name."},
+                "trigger": {"type": "string", "enum": ["time", "battery", "app_open"]},
+                "task": {"type": "string", "enum": ["clean_temp", "optimize_ram", "mute", "lock", "notify"]},
+                "time_hhmm": {"type": "string", "description": "24h HH:MM for trigger='time'."},
+                "battery_pct": {"type": "integer", "description": "Threshold % for trigger='battery'."},
+                "app_exe": {"type": "string", "description": "Process exe name for trigger='app_open'."},
+                "message": {"type": "string", "description": "Reminder text for task='notify'."},
+            },
+            "required": ["action"],
+        },
+        handler=autopilot_routine,
+    ))
+    registry.register(ToolSpec(
+        name="command_pack",
+        description=(
+            "Execute any command from Hero's 500+ Command Pack: Windows 11 ms-settings pages, "
+            "built-in tools & Control Panel applets, popular websites, hotkeys/shortcuts across "
+            "all major apps, and live PC info queries."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["stats", "search", "settings", "tool", "url", "hotkey", "info"]},
+                "command": {"type": "string", "description": "Exact command phrase from the pack."},
+            },
+            "required": ["action"],
+        },
+        handler=command_pack,
     ))
     return registry, index

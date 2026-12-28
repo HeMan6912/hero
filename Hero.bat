@@ -7,44 +7,46 @@ set "VENV_PY=%VENV_DIR%\Scripts\python.exe"
 set "REQ_FILE=%~dp0requirements.txt"
 
 rem --- 1. If .venv is missing, find a working Python 3.10+ and create it ---
-if not exist "%VENV_PY%" (
-    echo [HERO] First-time setup detected. Looking for Python...
+if exist "%VENV_PY%" goto :venv_ready
 
-    set "BASE_PY="
-    where py >nul 2>nul
+echo [HERO] First-time setup detected. Looking for Python...
+
+set "BASE_PY="
+where py >nul 2>nul
+if not errorlevel 1 (
+    py -3 -c "import sys; raise SystemExit(0 if sys.version_info.major*100+sys.version_info.minor >= 310 else 1)" >nul 2>nul
+    if not errorlevel 1 set "BASE_PY=py -3"
+)
+
+if not defined BASE_PY (
+    where python >nul 2>nul
     if not errorlevel 1 (
-        py -3 -c "import sys; raise SystemExit(0 if sys.version_info.major*100+sys.version_info.minor >= 310 else 1)" >nul 2>nul
-        if not errorlevel 1 set "BASE_PY=py -3"
-    )
-
-    if not defined BASE_PY (
-        where python >nul 2>nul
-        if not errorlevel 1 (
-            python -c "import sys; raise SystemExit(0 if sys.version_info.major*100+sys.version_info.minor >= 310 else 1)" >nul 2>nul
-            if not errorlevel 1 set "BASE_PY=python"
-        )
-    )
-
-    if not defined BASE_PY (
-        echo.
-        echo [HERO ERROR] Python 3.10+ was not found on this computer.
-        echo Please install Python 3.11 or 3.12 from https://www.python.org/downloads/
-        echo Make sure to check "Add Python to PATH" during installation, then run Hero.bat again.
-        echo.
-        pause
-        exit /b 1
-    )
-
-    echo [HERO] Creating virtual environment .venv...
-    %BASE_PY% -m venv "%VENV_DIR%"
-    if errorlevel 1 (
-        echo.
-        echo [HERO ERROR] Failed to create virtual environment in "%VENV_DIR%".
-        echo.
-        pause
-        exit /b 1
+        python -c "import sys; raise SystemExit(0 if sys.version_info.major*100+sys.version_info.minor >= 310 else 1)" >nul 2>nul
+        if not errorlevel 1 set "BASE_PY=python"
     )
 )
+
+if not defined BASE_PY (
+    echo.
+    echo [HERO ERROR] Python 3.10+ was not found on this computer.
+    echo Please install Python 3.11 or 3.12 from https://www.python.org/downloads/
+    echo Make sure to check "Add Python to PATH" during installation, then run Hero.bat again.
+    echo.
+    pause
+    exit /b 1
+)
+
+echo [HERO] Creating virtual environment .venv...
+%BASE_PY% -m venv "%VENV_DIR%"
+if errorlevel 1 (
+    echo.
+    echo [HERO ERROR] Failed to create virtual environment in "%VENV_DIR%".
+    echo.
+    pause
+    exit /b 1
+)
+
+:venv_ready
 
 rem --- 2. Install dependencies automatically if core packages are missing ---
 "%VENV_PY%" -c "import PyQt6, qasync, keyboard, PIL, psutil, pydantic" >nul 2>nul

@@ -1006,7 +1006,15 @@ class GeminiClient:
                 f"{getattr(exc, 'message', exc)}",
                 code=code,
             )
-        if isinstance(exc, asyncio.TimeoutError) or type(exc).__module__.startswith("httpx"):
+        mod = type(exc).__module__
+        msg_low = str(exc).lower()
+        if (
+            isinstance(exc, (asyncio.TimeoutError, ConnectionError, OSError))
+            or mod.startswith(("httpx", "aiohttp"))
+            or "transferencodingerror" in msg_low
+            or "connection reset" in msg_low
+            or "10054" in msg_low
+        ):
             return ProviderError(f"{prefix}: {exc}", retryable=True, code=code)
         return ProviderError(f"{prefix}: {exc}", code=code)
 
