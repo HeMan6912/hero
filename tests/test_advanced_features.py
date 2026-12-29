@@ -1129,6 +1129,17 @@ class AdvancedFeaturesTests(unittest.TestCase):
             self.assertEqual(hud._collect_settings_values()["ui"]["accent"], "#9ece6a")
 
             hud.show()
+            hud.show_settings_panel(True)
+            QApplication.processEvents()
+            for tab_i in range(hud._settings_stack.count()):
+                hud._switch_settings_tab(tab_i)
+                QApplication.processEvents()
+                cur_page = hud._settings_stack.currentWidget()
+                self.assertLessEqual(
+                    abs(hud._settings_stack.sizeHint().height() - cur_page.sizeHint().height()),
+                    2,
+                )
+            hud._switch_settings_tab(0)
             hud._pick_theme_color("accent")
             self.assertFalse(hud._inline_color_panel.isHidden())
             hud._set_active_inline_color("#ff6b6b")
@@ -1195,10 +1206,9 @@ class AdvancedFeaturesTests(unittest.TestCase):
 
         rc_dl = match_local_sequence("right click the image and select save image as")
         self.assertIsNotNone(rc_dl)
-        self.assertEqual([(c.name, c.args["object_name"], c.args["click_type"]) for c in rc_dl], [
-            ("click_object", "image", "right_click"),
-            ("click_object", "save image as", "click"),
-        ])
+        self.assertEqual(len(rc_dl), 1)
+        self.assertEqual(rc_dl[0].name, "multiclick_loop")
+        self.assertEqual(rc_dl[0].args["targets"], "right click image, click save image as")
         rc_shorthand = match_local_sequence("right click photo then download, wait 1s, hit enter")
         self.assertIsNotNone(rc_shorthand)
         self.assertEqual(rc_shorthand[1].name, "click_object")

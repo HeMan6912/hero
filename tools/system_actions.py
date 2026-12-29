@@ -39,13 +39,11 @@ APP_ALIASES = {
     "word": "winword", "excel": "excel", "outlook": "outlook",
     "photos": "ms-photos:", "windows photos": "ms-photos:", "camera": "microsoft.windows.camera:", "whatsapp": "whatsapp:",
     "brave": "brave", "brave browser": "brave",
-    "ai": "https://gemini.google.com",
-    "my ai": "https://gemini.google.com",
+    "antigravity": "Antigravity IDE", "antigravity ide": "Antigravity IDE",
+    "antigravity id": "Antigravity IDE", "anti-gravity": "Antigravity IDE",
+    "anti-gravity ide": "Antigravity IDE", "anti-gravity id": "Antigravity IDE",
     "comet": "comet", "comet browser": "comet",
-    "phone link": "ms-phone:",
-    "my phone": "ms-phone:",
-    "start my phone": "ms-phone:",
-    "phone": "ms-phone:",
+    "phone link": "ms-phone:", "phone": "ms-phone:",
     "store": "ms-windows-store:", "microsoft store": "ms-windows-store:",
     "clock": "ms-clock:", "alarms": "ms-clock:", "timer app": "ms-clock:",
     "snipping tool": "ms-screenclip:", "maps": "bingmaps:", "xbox": "xbox:",
@@ -544,6 +542,11 @@ def _resolve_app(app_name: str) -> str | None:
             if p.exists():
                 return str(p)
     # Specific known installation paths
+    if "antigravity" in cleaned or "anti-gravity" in cleaned:
+        for p in (Path(r"E:\Antigravity IDE\Antigravity IDE.exe"),
+                  Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Antigravity IDE/_/Antigravity IDE.exe"):
+            if p.exists():
+                return str(p)
     for suffix in ("", ".exe", ".cmd", ".bat"):
         found = shutil.which(target + suffix)
         if found:
@@ -741,12 +744,18 @@ def uia_find_element(query: str, hwnd: int = 0, min_score: int = 82) -> dict | N
         if score < min_score:
             return None
         rx, ry, rw, rh = [int(v) for v in data["rect"].split(",", 3)]
+        raw_label = data.get("name") or data.get("id") or q
+        try:
+            from tools.native_win32 import clean_control_name
+            safe_label = clean_control_name(raw_label) or q
+        except Exception:
+            safe_label = raw_label
         return {
             "x": int(data["cx"]),
             "y": int(data["cy"]),
             "rect": (rx, ry, rw, rh),
             "type": data.get("type", ""),
-            "label": data.get("name") or data.get("id") or q,
+            "label": safe_label,
             "score": score,
             "source": "uia",
         }
@@ -1276,21 +1285,23 @@ async def open_item(context: ToolContext, target: str, browser: str = "") -> dic
         "my music": _pick_dir(Path.home() / "Music", Path.home() / "OneDrive" / "Music"),
         "videos": _pick_dir(Path.home() / "Videos", Path.home() / "OneDrive" / "Videos"),
         "my photos": _pick_dir(Path.home() / "Pictures", Path.home() / "OneDrive" / "Pictures"),
-        "my codes": _pick_dir(Path.home() / "Documents" / "Code", Path.home() / "Documents"),
-        "codes": _pick_dir(Path.home() / "Documents" / "Code", Path.home() / "Documents"),
+        "my codes": _pick_dir(Path.home() / "Documents" / "Codes", Path.home() / "Documents"),
+        "codes": _pick_dir(Path.home() / "Documents" / "Codes", Path.home() / "Documents"),
         "arduino": _pick_dir(Path.home() / "Documents" / "Arduino", Path.home() / "Documents"),
         "my docs": _pick_dir(Path.home() / "Documents", Path.home() / "OneDrive" / "Documents"),
         "study docs": _pick_dir(Path.home() / "Documents", Path.home() / "OneDrive" / "Documents"),
+        "my veos": _pick_dir(Path.home() / "Videos", Path.home() / "OneDrive" / "Videos"),
         "my videos": _pick_dir(Path.home() / "Videos", Path.home() / "OneDrive" / "Videos"),
-        "my files": _pick_dir(Path.home()),
-        "my edits": _pick_dir(Path.home() / "Videos"),
-        "tours": _pick_dir(Path.home() / "Pictures"),
-        "tour photos": _pick_dir(Path.home() / "Pictures"),
-        "movies": _pick_dir(Path.home() / "Videos"),
-        "games": _pick_dir(Path.home() / "Saved Games", Path.home()),
-        "screen recordings": _pick_dir(Path.home() / "Videos" / "Screen Recordings", Path.home() / "OneDrive" / "Videos" / "Screen Recordings"),
-        "screenshots": _pick_dir(Path.home() / "Pictures" / "Screenshots", Path.home() / "OneDrive" / "Pictures" / "Screenshots"),
-        "camera roll": _pick_dir(Path.home() / "Pictures" / "Camera Roll", Path.home() / "OneDrive" / "Pictures" / "Camera Roll"),
+        "my files": Path.home(),
+        "my edits": _pick_dir(Path.home() / "Videos", Path.home() / "Documents"),
+        "tours": _pick_dir(Path.home() / "Pictures", Path.home() / "OneDrive" / "Pictures"),
+        "tour photos": _pick_dir(Path.home() / "Pictures", Path.home() / "OneDrive" / "Pictures"),
+        "movies": _pick_dir(Path.home() / "Videos", Path.home() / "OneDrive" / "Videos"),
+        "game codes": _pick_dir(Path.home() / "Documents" / "Games", Path.home() / "Documents"),
+        "games": _pick_dir(Path.home() / "Documents" / "Games", Path.home() / "Documents"),
+        "screen recordings": _pick_dir(Path.home() / "OneDrive" / "Videos" / "Screen Recordings"),
+        "screenshots": _pick_dir(Path.home() / "OneDrive" / "Pictures" / "Screenshots"),
+        "camera roll": _pick_dir(Path.home() / "OneDrive" / "Pictures" / "Camera Roll"),
         "captures": _pick_dir(Path.home() / ".hero" / "captures"),
         "hero captures": _pick_dir(Path.home() / ".hero" / "captures"),
     }
@@ -1361,8 +1372,8 @@ def _file_mtime(path: Path) -> float:
 
 
 async def play_music(context: ToolContext, song_name: str = "") -> dict:
-    """Find and open a song from user's music collection (B:\\MUSICS or Music folder)."""
-    search_dirs = [Path("B:/MUSICS"), Path.home() / "Music", Path.home() / "OneDrive" / "Music"]
+    """Find and open a song from user's music collection (Music folder)."""
+    search_dirs = [Path.home() / "Music", Path.home() / "OneDrive" / "Music"]
     music_files: list[Path] = []
     for d in search_dirs:
         if d.is_dir():

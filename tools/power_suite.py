@@ -383,6 +383,32 @@ _APP_SHORTCUT_DB: dict[str, tuple[str, list[tuple[str, str, tuple[str, ...]]]]] 
             ("Italic", "Ctrl+I", ("ctrl", "i")),
         ],
     ),
+    "paint": (
+        "Microsoft Paint",
+        [
+            ("New canvas", "Ctrl+N", ("ctrl", "n")),
+            ("Open image", "Ctrl+O", ("ctrl", "o")),
+            ("Save", "Ctrl+S", ("ctrl", "s")),
+            ("Save As", "F12", ("f12",)),
+            ("Undo", "Ctrl+Z", ("ctrl", "z")),
+            ("Redo", "Ctrl+Y", ("ctrl", "y")),
+            ("Select all", "Ctrl+A", ("ctrl", "a")),
+            ("Cut", "Ctrl+X", ("ctrl", "x")),
+            ("Copy", "Ctrl+C", ("ctrl", "c")),
+            ("Paste", "Ctrl+V", ("ctrl", "v")),
+            ("Resize & Skew", "Ctrl+W", ("ctrl", "w")),
+            ("Image Properties", "Ctrl+E", ("ctrl", "e")),
+            ("Crop", "Ctrl+Shift+X", ("ctrl", "shift", "x")),
+            ("Zoom in", "Ctrl+PgUp", ("ctrl", "pageup")),
+            ("Zoom out", "Ctrl+PgDn", ("ctrl", "pagedown")),
+            ("Gridlines", "Ctrl+G", ("ctrl", "g")),
+            ("Rulers", "Ctrl+R", ("ctrl", "r")),
+            ("Full screen", "F11", ("f11",)),
+            ("New layer (Win 11)", "Ctrl+Shift+N", ("ctrl", "shift", "n")),
+            ("Brush larger", "Ctrl++", ("ctrl", "add")),
+            ("Brush smaller", "Ctrl+-", ("ctrl", "subtract")),
+        ],
+    ),
     "notepad": (
         "Notepad",
         [
@@ -450,6 +476,8 @@ def _detect_app_group(proc_or_name: str) -> str:
         return "terminal"
     if any(k in low for k in ("winword", "excel", "powerpnt", "word", "powerpoint")):
         return "office"
+    if "mspaint" in low or "paint" in low:
+        return "paint"
     if "notepad" in low:
         return "notepad"
     if any(k in low for k in ("vlc", "spotify", "media", "wmplayer")):

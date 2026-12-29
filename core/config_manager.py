@@ -37,6 +37,11 @@ class UIConfig(_Section):
     background: str = "#16161e"
     border: str = "#292e42"
     accent: str = "#7aa2f7"
+    gradient_enabled: bool = True
+    accent_end: str = "#7c5cff"
+    notch_grad_enabled: bool = True
+    notch_grad_start: str = "#0b1224"
+    notch_grad_end: str = "#1a1438"
     text: str = "#c0caf5"
     muted_text: str = "#565f89"
     text_scale: float = Field(default=1.0, ge=0.8, le=2.0)
@@ -114,7 +119,7 @@ class VoiceConfig(_Section):
     sample_rate: int = Field(default=16000, ge=8000, le=48000)
     min_record_seconds: float = Field(default=0.35, ge=0.05, le=2)
     max_record_seconds: float = Field(default=30, ge=3, le=45)
-    silence_seconds: float = Field(default=3.0, ge=0.4, le=10)
+    silence_seconds: float = Field(default=1.5, ge=0.4, le=10)
     no_speech_timeout: float = Field(default=6, ge=2, le=15)
     speech_threshold: float = Field(default=0.015, ge=0.002, le=0.25)
     transcription_timeout: float = Field(default=25, ge=5, le=60)

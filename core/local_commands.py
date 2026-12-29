@@ -27,6 +27,7 @@ ACTION_TOOLS = frozenset({
     "save_screen_image", "bluetooth_devices", "wifi_devices", "audio_devices", "schedule_action",
     "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions", "shorts_mode", "handsfree_mode",
     "find_and_act", "quick_media_pdf", "app_shortcuts", "autopilot_routine", "command_pack",
+    "check_my_computer", "opensky_label", "repeat_scroll", "workflow_runner", "multiclick_loop", "draw_on_paint", "paint_mode", "macro_recorder", "open_in_context",
 })
 
 # Deliberately finite: arbitrary "open ..." must never become an executable.
@@ -259,6 +260,93 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
             combo = re.sub(r"\s*(?:\+|plus)\s*", "+", m_raw_hk[1].strip())
             combo = combo.replace("windows", "win").replace("control", "ctrl").replace("escape", "esc").replace("return", "enter")
             return _call("send_hotkey", keys=combo)
+        m_wf_save_pre = re.fullmatch(r"save\s+workflow\s+([a-zA-Z][a-zA-Z0-9_-]*)\s+(\[.+\])", raw_strip, flags=re.IGNORECASE)
+        if m_wf_save_pre:
+            try:
+                import json as _json
+                parsed_steps = _json.loads(m_wf_save_pre[2])
+                if isinstance(parsed_steps, list) and all(isinstance(s, str) for s in parsed_steps):
+                    return ToolCall(name="workflow_runner", args={"action": "save", "name": m_wf_save_pre[1], "steps": parsed_steps})
+            except Exception:
+                pass
+        if raw_strip:
+            _lr = raw_strip.casefold().rstrip(" .!?")
+            if _lr in {"stop recording", "stop macro", "finish recording", "save recording"}:
+                return ToolCall(name="macro_recorder", args={"action": "stop"})
+            _open_in_map = {
+                "open in terminal": "terminal",
+                "open terminal here": "terminal",
+                "terminal here": "terminal",
+                "open this in terminal": "terminal",
+                "open folder in terminal": "terminal",
+                "open in windows terminal": "terminal",
+                "open in powershell": "powershell",
+                "open powershell here": "powershell",
+                "powershell here": "powershell",
+                "open in cmd": "cmd",
+                "open cmd here": "cmd",
+                "cmd here": "cmd",
+                "open in command prompt": "cmd",
+                "open in vscode": "vscode",
+                "open in vs code": "vscode",
+                "open in code": "vscode",
+                "open this in vscode": "vscode",
+                "open this in vs code": "vscode",
+                "open folder in vscode": "vscode",
+                "open folder in vs code": "vscode",
+                "open in antigravity": "antigravity",
+                "open this in antigravity": "antigravity",
+                "open in cursor": "cursor",
+                "open this in cursor": "cursor",
+                "copy folder path": "copy_path",
+                "copy current path": "copy_path",
+                "copy current folder path": "copy_path",
+            }
+            if _lr in _open_in_map:
+                return ToolCall(name="open_in_context", args={"app": _open_in_map[_lr]})
+            m_rec = re.fullmatch(r"record\s+macro(?:\s+as|\s+named)?(?:\s+([a-zA-Z0-9 _-]+))?", _lr)
+            if m_rec:
+                return ToolCall(name="macro_recorder", args={"action": "start", "name": (m_rec[1] or "").strip()})
+            m_play_m = re.fullmatch(r"(?:play|replay|run)\s+macro(?:\s+([a-zA-Z0-9 _-]+))?", _lr)
+            if m_play_m:
+                return ToolCall(name="macro_recorder", args={"action": "play", "name": (m_play_m[1] or "").strip()})
+            if _lr in {"list macros", "my macros", "show macros", "saved macros"}:
+                return ToolCall(name="macro_recorder", args={"action": "list"})
+            m_del_m = re.fullmatch(r"delete\s+macro\s+([a-zA-Z0-9 _-]+)", _lr)
+            if m_del_m:
+                return ToolCall(name="macro_recorder", args={"action": "delete", "name": m_del_m[1].strip()})
+            try:
+                from tools.paint_mode import match_paint_mode_command
+                _pm_args = match_paint_mode_command(raw_strip)
+                if _pm_args is not None:
+                    return ToolCall(name="paint_mode", args=_pm_args)
+            except Exception:
+                pass
+        m_paint_pre = re.fullmatch(
+            r"(?:(?:analyse|analyze)\s+(?:the\s+)?screen[, ]+(?:and\s+)?)?(?:open\s+(?:ms\s*)?paint(?:\s+app)?\s+(?:and|then)\s+)?(?:draw|sketch|paint)\s+(.+?)\s+(?:on|in|inside|using|with)\s+(?:ms\s*)?paint(?:\s+app)?",
+            raw_strip,
+            flags=re.IGNORECASE,
+        ) or re.fullmatch(
+            r"open\s+(?:ms\s*)?paint(?:\s+app)?\s+(?:and|then)\s+(?:draw|sketch)\s+(.+)",
+            raw_strip,
+            flags=re.IGNORECASE,
+        )
+        if m_paint_pre and m_paint_pre[1].strip():
+            return ToolCall(name="draw_on_paint", args={"subject": m_paint_pre[1].strip()})
+
+        # If Paint is already open, route any "draw <shape/thing> [in the center]" straight to draw_on_paint!
+        m_paint_open = re.fullmatch(
+            r"(?:(?:analyse|analyze)\s+(?:the\s+)?screen[, ]+(?:and\s+)?)?(?:draw|sketch)\s+(.+)",
+            raw_strip,
+            flags=re.IGNORECASE,
+        )
+        if m_paint_open and m_paint_open[1].strip():
+            try:
+                from tools.paint_draw import _find_paint_hwnd
+                if _find_paint_hwnd():
+                    return ToolCall(name="draw_on_paint", args={"subject": m_paint_open[1].strip()})
+            except Exception:
+                pass
     if _UNSAFE.search(text):
         return None
     if raw_strip:
@@ -322,6 +410,30 @@ def match_local_command(text: str, image_paths: list[str] | None = None) -> Tool
         # Autopilot routines quick list (#6)
         if _low_sr in {"my routines", "list routines", "show routines", "autopilot routines"}:
             return _call("autopilot_routine", action="list")
+
+        # Opensky-ported features: check my computer, repeat scroll, floating label, workflows
+        if _low_sr in {"check my computer", "check computer", "computer check", "hero check", "system readiness"}:
+            return _call("check_my_computer")
+        if _low_sr in {"a little more", "a bit more", "scroll a little more", "scroll a bit more", "scroll more", "little more"}:
+            return _call("repeat_scroll")
+        m_lbl = re.fullmatch(r"label\s+(.+)", raw_strip, flags=re.IGNORECASE)
+        if m_lbl and len(m_lbl[1].strip()) <= 80:
+            return _call("opensky_label", text=m_lbl[1].strip())
+        if _low_sr in {"list workflows", "my workflows", "show workflows", "saved workflows"}:
+            return _call("workflow_runner", action="list")
+        m_wf_del = re.fullmatch(r"delete\s+workflow\s+([a-zA-Z0-9 _-]+)", _low_sr)
+        if m_wf_del:
+            return ToolCall(name="workflow_runner", args={"action": "delete", "name": m_wf_del[1].strip()})
+        m_wf_run_with = re.fullmatch(r"run\s+workflow\s+([a-zA-Z0-9_-]+)\s+with\s+(.+)", raw_strip, flags=re.IGNORECASE)
+        if m_wf_run_with:
+            return ToolCall(name="workflow_runner", args={"action": "run", "name": m_wf_run_with[1], "value": m_wf_run_with[2].strip()})
+        m_wf_run = re.fullmatch(r"run\s+workflow\s+([a-zA-Z0-9_-]+)", _low_sr)
+        if m_wf_run:
+            return ToolCall(name="workflow_runner", args={"action": "run", "name": m_wf_run[1]})
+
+        m_mc = re.fullmatch(r"(?:multi[\s-]?click)\s+(.+)", raw_strip, flags=re.IGNORECASE)
+        if m_mc and m_mc[1].strip():
+            return ToolCall(name="multiclick_loop", args={"targets": m_mc[1].strip()})
 
         # Also support unambiguous File Explorer / Properties / options / toolbar commands in normal mode.
         try:
@@ -2049,6 +2161,15 @@ def match_local_sequence(text: str, image_paths: list[str] | None = None) -> lis
     distinct_ops = len({(c.name, tuple(sorted((k, str(v)) for k, v in c.args.items()))) for c in calls}) > 1
     if not (has_explicit_seq or has_multitask or distinct_ops):
         return None
+
+    # Collapse 2+ consecutive click_object steps (e.g. "Right click the screen and click refresh")
+    # into a single verified-screenshot multiclick_loop (N+1 captures, zero redundant round-trips).
+    if len(calls) >= 2 and all(c.name == "click_object" for c in calls):
+        steps = [
+            f"{str(c.args.get('click_type') or 'click').replace('_', ' ')} {str(c.args.get('object_name') or '').strip()}"
+            for c in calls
+        ]
+        return [ToolCall(name="multiclick_loop", args={"targets": ", ".join(steps)})]
 
     return calls
 

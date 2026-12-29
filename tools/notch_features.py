@@ -102,6 +102,7 @@ def _is_ignored_bg_exe(exe_name: str, is_active: bool = False) -> bool:
     return False
 
 _IDE_EXECUTABLES = {
+    "antigravity ide.exe": ("Antigravity IDE", "ide"),
     "code.exe": ("VS Code", "ide"),
     "cursor.exe": ("Cursor", "ai-ide"),
     "windsurf.exe": ("Windsurf", "ai-ide"),
@@ -115,10 +116,11 @@ _IDE_EXECUTABLES = {
 
 _AI_TITLE_KEYWORDS = (
     "claude code", "claude", "codex", "opencode", "copilot",
-    "cursor", "gemini", "aider", "windsurf",
+    "cursor", "antigravity", "gemini", "aider", "windsurf",
 )
 
 _APP_NAME_MAP = {
+    "antigravity ide.exe": ("Antigravity IDE", "ide"),
     "code.exe": ("VS Code", "ide"),
     "cursor.exe": ("Cursor", "ide"),
     "windsurf.exe": ("Windsurf", "ide"),
@@ -176,6 +178,8 @@ def _pretty_app_label(exe_name: str, title: str) -> tuple[str, str]:
         return _APP_NAME_MAP[low]
     if low.startswith("powertoys"):
         return "PowerToys", "app"
+    if low.startswith("antigravity"):
+        return "Antigravity", "ide"
     stem = low[:-4] if low.endswith(".exe") else low
     if stem in {"applicationframehost", "systemsettings"} or "settings" in (title or "").lower():
         if "settings" in (title or "").lower():

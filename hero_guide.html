@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HERO — Complete User Guide</title>
+  <style>
+    :root {
+      --bg: #080b14;
+      --card: rgba(18, 25, 44, 0.82);
+      --border: rgba(125, 207, 255, 0.22);
+      --cyan: #38bdf8;
+      --violet: #a78bfa;
+      --green: #9ece6a;
+      --text: #e6eeff;
+      --muted: #93a4ce;
+      --code-bg: rgba(9, 13, 24, 0.85);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 64px;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #111b36 0%, var(--bg) 52%);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    header {
+      text-align: center;
+      padding: 28px 20px;
+      margin-bottom: 24px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, rgba(56,189,248,0.12), rgba(167,139,250,0.12));
+      border: 1px solid var(--border);
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-family: "Agency FB", "Bahnschrift", "Segoe UI", sans-serif;
+      font-size: 44px;
+      letter-spacing: 5px;
+      color: var(--cyan);
+    }
+    header p { margin: 0; color: var(--muted); font-size: 15px; }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      margin: 20px 0 28px;
+    }
+    nav a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+    }
+    nav a:hover { background: rgba(56,189,248,0.18); border-color: var(--cyan); }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin: 0 0 14px;
+      color: var(--cyan);
+      font-size: 20px;
+      letter-spacing: 0.4px;
+      border-bottom: 1px solid rgba(125,207,255,0.16);
+      padding-bottom: 8px;
+    }
+    h3 { margin: 16px 0 8px; color: var(--violet); font-size: 15px; }
+    ul, ol { margin: 6px 0 10px; padding-left: 22px; }
+    li { margin: 5px 0; }
+    code {
+      background: var(--code-bg);
+      color: #8be9fd;
+      border: 1px solid rgba(125,207,255,0.18);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 13px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .sub {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .sub h3 { margin-top: 0; }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(158,206,106,0.16);
+      color: var(--green);
+      margin-left: 6px;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>HERO</h1>
+      <p>Complete Ordered Guide — Requirements · How to Use · All Commands · Settings</p>
+    </header>
+
+    <nav>
+      <a href="#requirements">1. Requirements</a>
+      <a href="#how-to-use">2. How to Use</a>
+      <a href="#commands">3. All Commands</a>
+      <a href="#settings">4. Settings Guide</a>
+    </nav>
+
+    <section id="requirements">
+      <h2>1. Requirements</h2>
+      <ol>
+        <li><strong>Operating System:</strong> Windows 10 or Windows 11 (64-bit). <em>Windows 11 unlocks built-in Paint Layers, Remove Background, and fast offline <code>Windows.Media.Ocr</code>.</em></li>
+        <li><strong>Python Environment:</strong> Python 3.11+ inside Hero's <code>.venv</code> (auto-created by <code>Hero.bat</code>).</li>
+        <li><strong>Installed Core Libraries:</strong> <code>PyQt6</code>, <code>google-genai</code>, <code>Pillow</code>, <code>mss</code>, <code>pyautogui</code>, <code>pywin32</code>, <code>psutil</code>, <code>sounddevice</code>, <code>chromadb</code> (all pre-installed in <code>.venv</code>).</li>
+        <li><strong>AI API Keys (in Settings → AI):</strong>
+          <ul>
+            <li><strong>Gemini API Key</strong> — used for chat, vision clicking, Shorts ad/fallback checks, and custom drawings (fastest working model: <code>gemini-3.5-flash-lite</code>).</li>
+            <li><strong>Groq / OpenAI-Compatible API Key</strong> — ultra-fast speech-to-text (<code>whisper-large-v3-turbo</code>) and automatic fallback when Gemini hits <code>503</code>/<code>504</code>.</li>
+          </ul>
+        </li>
+        <li><strong>Optional Hardware:</strong> Working microphone (for voice commands &amp; wake word) and speakers (for time-only audio replies or full TTS).</li>
+        <li><strong>Display Note:</strong> Works accurately at 100% and 125%+ Windows DPI scaling (<code>PER_MONITOR_AWARE_V2</code> enabled automatically).</li>
+      </ol>
+    </section>
+
+    <section id="how-to-use">
+      <h2>2. How to Use Hero</h2>
+      <ol>
+        <li><strong>Launch Hero:</strong> Double-click the <code>Hero</code> desktop icon or run <code>Hero.bat</code>.</li>
+        <li><strong>Summon Instantly:</strong> Press <code>Ctrl + Space</code> — Hero glides open with the cursor blinking directly in the type bar.</li>
+        <li><strong>Type or Speak:</strong> Type any command and press <code>Enter</code>, or click <code>Mic</code> / say <code>hey hero</code>. Voice recording stops automatically after <strong>1.5 seconds of silence</strong>.</li>
+        <li><strong>Time Audio Rule:</strong> Ask <code>what time is it</code> to hear Hero speak the time out loud (other replies stay quiet unless you turn on TTS).</li>
+        <li><strong>Attach Files or Screenshots:</strong> Drag &amp; drop any file onto the Dynamic Notch bar, click <code>Attach</code>, or click <code>Snip</code> / <code>Read</code>.</li>
+        <li><strong>Quick Controls:</strong> Use <code>History</code> (<code>Ctrl+H</code>), <code>+ New</code> (<code>Ctrl+N</code>), <code>Settings</code> (gear icon / <code>Ctrl+,</code>), and <code>Esc</code> to dismiss.</li>
+        <li><strong>Stop Any Task:</strong> Press <code>Stop</code> / say <code>exit the mode</code> / <code>stop drawing</code> / <code>exit hands free mode</code>.</li>
+      </ol>
+    </section>
+
+    <section id="commands">
+      <h2>3. All Working Commands</h2>
+      <div class="grid">
+        <div class="sub">
+          <h3>Clicking, Universal UIA &amp; OCR <span class="badge">OFFLINE+AI</span></h3>
+          <ul>
+            <li><code>click File</code> / <code>click Save</code> — UIA-first (2s cache) → Windows 11 OCR → Gemini Ruler-Grid Vision</li>
+            <li><code>double click &lt;item&gt;</code> · <code>right click &lt;item&gt;</code> · <code>hover &lt;item&gt;</code></li>
+            <li><code>multiclick Settings, Wi-Fi, Bluetooth</code> — loops with reused verified screenshots &amp; max 3 retries</li>
+            <li><code>Right click homescreen and click refresh</code> — auto shows desktop (<code>Win+D</code>)</li>
+            <li><code>a little more</code> — continues last scroll direction (15s memory)</li>
+            <li><code>label Hello</code> — instant floating on-screen pill</li>
+          </ul>
+        </div>
+
+        <div class="sub">
+          <h3>Paint Mode <span class="badge">UIA-EXACT</span></h3>
+          <ul>
+            <li><code>paint mode</code> · <code>paint mode status</code> · <code>exit paint mode</code> · <code>stop drawing</code></li>
+            <li><code>draw a circle in the center</code> · <code>draw a big red heart on the top right</code></li>
+            <li><code>draw 3 yellow stars</code> · <code>draw a rainbow</code> · <code>draw a house, a sun, and a tree</code></li>
+            <li>Shapes (35+): circle, oval, square, triangle, cube, cylinder, cone, pyramid, pentagon, hexagon, octagon, crescent, cloud, rocket, cat, robot, car, house, tree, flower, sun, stickman</li>
+            <li>Logos (10+): nike, apple, windows, youtube, instagram, tesla, olympics, peace, triforce, pokeball</li>
+            <li><code>use red</code> / <code>use blue</code> / <code>use pencil</code> / <code>use eraser</code> / <code>use fill bucket</code></li>
+            <li><code>fill yellow</code> · <code>write Hello</code> <em>(auto-switches back to pencil!)</em></li>
+            <li><code>shape oval</code> · <code>brush calligraphy</code> · <code>rotate 90</code> · <code>flip horizontal</code></li>
+            <li><code>new layer</code> · <code>layers</code> · <code>remove background</code> · <code>crop</code> · <code>resize</code></li>
+            <li><code>clear canvas</code> · <code>undo</code> · <code>redo</code> · <code>save drawing as art.png</code> · <code>trace &lt;path&gt;</code></li>
+            <li><code>paint shortcuts</code> — shows all 23 Paint hotkeys</li>
+          </ul>
+        </div>
+
+        <div class="sub">
+          <h3>Shorts / Reels Mode</h3>
+          <ul>
+            <li><code>shorts mode</code> / <code>reels mode</code> — auto-skips ads &amp; scrolls right at video end</li>
+            <li>Anchored pixel red/magenta bar tracker + paused/loop/near-end detection</li>
+            <li>Screenshots auto-delete after 7 days (150-file cap)</li>
+            <li><code>shorts mode status</code> · <code>exit the mode</code></li>
+          </ul>
+        </div>
+
+        <div class="sub">
+          <h3>Hands-Free / Voice Mouse Mode</h3>
+          <ul>
+            <li><code>hands free mode</code> — borderless DPI-aware 3×3 recursive grid (<code>1–9</code>)</li>
+            <li><code>click 5</code> · <code>double click 3</code> · <code>right click 7</code> · <code>click 1, 5, 9</code></li>
+            <li><code>drag 1 to 9</code> · <code>hover 4</code> · <code>scroll down</code> · <code>auto scroll</code></li>
+            <li>151 shortcuts: File Explorer, Properties, Chrome &amp; Precision Touchpad gestures</li>
+            <li><code>exit hands free mode</code></li>
+          </ul>
+        </div>
+
+        <div class="sub">
+          <h3>Live Macro Recorder &amp; Workflows</h3>
+          <ul>
+            <li><code>record macro [name]</code> — captures clicks <strong>and</strong> smooth drags</li>
+            <li><code>stop recording</code> — saves to <code>macros.json</code></li>
+            <li><code>play macro [name]</code> · <code>list macros</code> · <code>delete macro &lt;name&gt;</code></li>
+            <li><code>save workflow &lt;name&gt; ["step1","step2"]</code></li>
+            <li><code>run workflow &lt;name&gt; [with &lt;value&gt;]</code> · <code>list workflows</code> · <code>delete workflow &lt;name&gt;</code></li>
+            <li>Workflow steps support <code>wait</code>, <code>wait for &lt;state&gt; &lt;name&gt;</code>, <code>expect &lt;state&gt; &lt;name&gt;</code></li>
+          </ul>
+        </div>
+
+        <div class="sub">
+          <h3>Power Suite &amp; 1,049+ Instant Commands</h3>
+          <ul>
+            <li><code>check my computer</code> — non-destructive local readiness scorecard</li>
+            <li><code>find command &lt;word&gt;</code> — searches all 1,049+ Settings, tools, sites, hotkeys &amp; PC queries</li>
+            <li>File Finder (12 roots incl. OneDrive &amp; Drive B): open, reveal, copy path, zip</li>
+            <li>Quick Media/PDF: images → PDF, convert/compress image, zip/unzip</li>
+            <li>10 app shortcut profiles (incl. Chrome, Explorer, VS Code, Terminal, Office, Paint)</li>
+            <li>Autopilot routines (time, battery, app-open triggers)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings">
+      <h2>4. What Is in Settings (Gear Icon / <code>Ctrl + ,</code>)</h2>
+      <div class="grid">
+        <div class="sub">
+          <h3>General</h3>
+          <ul>
+            <li>Global summon hotkey (default <code>ctrl+space</code>)</li>
+            <li>HUD opacity, fade animation speed, compact/docked layout</li>
+            <li>Accent color &amp; text scale</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <h3>AI</h3>
+          <ul>
+            <li>Gemini API key, primary model (<code>gemini-3.5-flash-lite</code>), fallback chain</li>
+            <li>Groq / OpenAI-compatible API key, base URL &amp; fallback models</li>
+            <li>Thinking level, request timeout, retry/backoff settings</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <h3>Voice</h3>
+          <ul>
+            <li>Enable/disable voice input &amp; microphone device selector</li>
+            <li>STT provider (Groq <code>whisper-large-v3-turbo</code> / Gemini / local Whisper)</li>
+            <li>Wake word toggle (<code>hey hero</code>), confidence threshold</li>
+            <li>Silence auto-stop pause (currently <strong><code>1.5 s</code></strong>)</li>
+            <li>TTS voice, rate, global readback toggle (time queries always speak!)</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <h3>Memory</h3>
+          <ul>
+            <li>View/manage stored personal facts &amp; chat sessions</li>
+            <li>Semantic vector memory (auto-unloads ONNX engine when idle — never deletes memories!)</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <h3>Tools</h3>
+          <ul>
+            <li>Indexed search folders, safety guard toggle, screenshot/capture settings</li>
+          </ul>
+        </div>
+        <div class="sub">
+          <h3>Features &amp; Advanced</h3>
+          <ul>
+            <li>Live Talk continuous voice loop · Dictate into active app</li>
+            <li>Dynamic Notch Bar (top edge) · Live Running Apps dot · Floating Mini Orb</li>
+            <li>Start Hero automatically with Windows · Custom Command Macros</li>
+            <li>Idle memory unload &amp; smart system alerts</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      HERO Desktop Agent — Generated locally (no external network requests) · Saved at <code>hero_guide.html</code>
+    </footer>
+  </div>
+</body>
+</html>

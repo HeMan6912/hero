@@ -159,6 +159,18 @@ _SHORTCUTS: dict[str, tuple[str, ...]] = {
     "zoom in icons": ("ctrl", "="),
     "zoom out icons": ("ctrl", "-"),
     "save": ("ctrl", "s"),
+    # Multi-finger Windows Precision Touchpad gestures
+    "two finger tap": ("right_click",),
+    "pinch in": ("ctrl", "-"),
+    "pinch out": ("ctrl", "="),
+    "three finger tap": ("win", "s"),
+    "three finger swipe up": ("win", "tab"),
+    "three finger swipe down": ("win", "d"),
+    "three finger swipe left": ("alt", "shift", "tab"),
+    "three finger swipe right": ("alt", "tab"),
+    "four finger tap": ("win", "a"),
+    "four finger swipe left": ("win", "ctrl", "left"),
+    "four finger swipe right": ("win", "ctrl", "right"),
     # Official Google Chrome shortcuts
     "incognito": ("ctrl", "shift", "n"),
     "new incognito window": ("ctrl", "shift", "n"),
@@ -219,10 +231,10 @@ _EXPLORER_FOLDERS: dict[str, str] = {
     "music": r"%USERPROFILE%\Music",
     "videos": r"%USERPROFILE%\Videos",
     "home": r"%USERPROFILE%",
-    "my files": r"%USERPROFILE%\Documents",
-    "my docs": r"%USERPROFILE%\Documents",
-    "my codes": r"%USERPROFILE%\Documents",
-    "my photos": r"%USERPROFILE%\Pictures",
+    "my files": str(Path.home()),
+    "my docs": str(Path.home() / "Documents"),
+    "my codes": str(Path.home() / "Documents" / "Codes"),
+    "my photos": str(Path.home() / "Pictures"),
 }
 
 
@@ -338,6 +350,11 @@ _NORMAL_MODE_SHORTCUTS = frozenset({
     "expand folder", "expand folders", "auto fit columns", "fit columns",
     "explorer home", "close explorer tab", "close explorer",
     "zoom in icons", "zoom out icons",
+    # Multi-finger gestures available in normal mode too
+    "two finger tap", "pinch in", "pinch out",
+    "three finger tap", "three finger swipe up", "three finger swipe down",
+    "three finger swipe left", "three finger swipe right",
+    "four finger tap", "four finger swipe left", "four finger swipe right",
 })
 
 _CHROME_NORMAL_SHORTCUTS = frozenset({
@@ -361,6 +378,7 @@ _NORMAL_MODE_JUMPS = frozenset({
     "sort button", "sort menu", "view button", "view menu", "more button", "more menu",
     "filter button", "filter menu", "preview button", "details button",
     "this pc", "gallery", "drive b", "drive c", "drive e",
+    "scratch", "music",
 })
 
 
@@ -443,9 +461,24 @@ def match_handsfree_command(text: str) -> dict | None:
         d = m_draw[3] or "right"
         return {"action": "draw", "target": shape, "step": size, "direction": d}
 
-    # Click specific cell: "click 5", "double click 3", "right click 8", "middle click 2"
+    # Multi-cell taps: "click 1, 5, 9", "tap 2 and 6", "click 3 then 7"
+    m_multi = re.fullmatch(
+        r"(?:click|tap|touch)\s+([1-9](?:\s*(?:,|and|then|\s+)\s*[1-9])+)",
+        raw,
+    )
+    if m_multi:
+        nums = [int(x) for x in re.findall(r"[1-9]", m_multi[1])][:8]
+        if len(nums) >= 2:
+            return {"action": "multi_click_cells", "target": ",".join(str(n) for n in nums)}
+
+    # Two-finger scroll shortcut
+    m_2f_scroll = re.fullmatch(r"(?:two|2)\s+finger\s+scroll\s+(up|down|left|right)", raw)
+    if m_2f_scroll:
+        return {"action": "scroll", "direction": m_2f_scroll[1], "step": "medium"}
+
+    # Click specific cell: "click 5", "double click 3", "right click 8", "middle click 2", "hover 4"
     m_click_cell = re.fullmatch(
-        r"(double\s+click|triple\s+click|right\s+click|middle\s+click|left\s+click|click|tap)\s+(?:cell\s+|number\s+|box\s+)?([1-9])",
+        r"(double\s+click|triple\s+click|right\s+click|middle\s+click|left\s+click|click|tap|hover|point\s+to)\s+(?:cell\s+|number\s+|box\s+)?([1-9])",
         raw,
     )
     if m_click_cell:
@@ -458,6 +491,8 @@ def match_handsfree_command(text: str) -> dict | None:
             "triple click": "triple_click_cell",
             "right click": "right_click_cell",
             "middle click": "middle_click_cell",
+            "hover": "hover_cell",
+            "point to": "hover_cell",
         }[kind]
         return {"action": act, "cell": int(m_click_cell[2])}
 
@@ -528,6 +563,8 @@ def match_handsfree_command(text: str) -> dict | None:
         "drive b": "explorer_drive_b",
         "drive c": "explorer_drive_c",
         "drive e": "explorer_drive_e",
+        "scratch": "explorer_scratch",
+        "music": "explorer_music",
     }
     if raw in jumps:
         return {"action": "jump", "target": jumps[raw]}
@@ -581,19 +618,29 @@ async def _auto_scroll_loop(direction: str) -> None:
         pass
 
 
-def _do_click(kind: str, x: int | None = None, y: int | None = None) -> None:
+def _do_click(kind: str, x: int | None = None, y: int | None = None, *, restore: bool = False) -> None:
+    def _fire() -> None:
+        if kind == "double":
+            pyautogui.doubleClick()
+        elif kind == "triple":
+            pyautogui.tripleClick()
+        elif kind == "right":
+            pyautogui.rightClick()
+        elif kind == "middle":
+            pyautogui.middleClick()
+        else:
+            pyautogui.click()
+
     if x is not None and y is not None:
-        pyautogui.moveTo(x, y, duration=0.06)
-    if kind == "double":
-        pyautogui.doubleClick()
-    elif kind == "triple":
-        pyautogui.tripleClick()
-    elif kind == "right":
-        pyautogui.rightClick()
-    elif kind == "middle":
-        pyautogui.middleClick()
+        from tools.smart_pointer import borrow_pointer
+
+        borrow_pointer(x, y, _fire, rest_ms=20, restore=restore, wait_free=True)
     else:
-        pyautogui.click()
+        from tools.smart_pointer import wait_pointer_free
+
+        if not wait_pointer_free(timeout_sec=5.0):
+            raise RuntimeError("Paused · You are holding a mouse button.")
+        _fire()
 
 
 _DRAW_RADIUS = {
@@ -777,6 +824,9 @@ def _run_shortcut(name: str) -> None:
     keys = _SHORTCUTS.get(name)
     if not keys:
         return
+    if keys == ("right_click",):
+        pyautogui.rightClick()
+        return
     if len(keys) == 1:
         pyautogui.press(keys[0])
     else:
@@ -892,6 +942,28 @@ async def handsfree_mode(
             _GRID_VISIBLE = True
         await asyncio.to_thread(pyautogui.moveTo, cx, cy, duration=0.06)
         note = f"Zoomed into cell {cell} (level {depth})"
+    elif act == "multi_click_cells" and target:
+        nums = [int(x) for x in re.findall(r"[1-9]", str(target))][:8]
+        if not nums:
+            return {"error": "No valid cells (1-9) provided for multi-click."}
+        def _multi() -> None:
+            from tools.smart_pointer import borrow_pointer
+
+            for i, n in enumerate(nums):
+                with _LOCK:
+                    cx, cy = cell_center(_RECT, n)
+                borrow_pointer(cx, cy, pyautogui.click, rest_ms=20, restore=(i == len(nums) - 1), wait_free=True)
+                if i < len(nums) - 1:
+                    time.sleep(0.12)
+        await asyncio.to_thread(_multi)
+        note = f"Multi-tapped cells: {', '.join(str(n) for n in nums)}"
+    elif act == "hover_cell" and cell is not None:
+        with _LOCK:
+            cx, cy = cell_center(_RECT, int(cell))
+        from tools.smart_pointer import hover_pointer
+
+        await asyncio.to_thread(hover_pointer, cx, cy)
+        note = f"Hovering on cell {cell}"
     elif act in {"click_cell", "double_click_cell", "triple_click_cell", "right_click_cell", "middle_click_cell"} and cell is not None:
         with _LOCK:
             cx, cy = cell_center(_RECT, int(cell))
@@ -902,7 +974,7 @@ async def handsfree_mode(
             "right_click_cell": "right",
             "middle_click_cell": "middle",
         }[act]
-        await asyncio.to_thread(_do_click, kind, cx, cy)
+        await asyncio.to_thread(_do_click, kind, cx, cy, restore=False)
         note = f"{kind.title()} click on cell {cell}"
     elif act == "drag_cells" and cell is not None and target_cell is not None:
         with _LOCK:
@@ -971,7 +1043,7 @@ async def handsfree_mode(
             "explorer_kilo": (int(w * 0.060), int(h * 0.657)),
             "explorer_scratch": (int(w * 0.060), int(h * 0.696)),
             "explorer_my_server": (int(w * 0.060), int(h * 0.735)),
-            "explorer_musics": (int(w * 0.060), int(h * 0.618)),
+            "explorer_music": (int(w * 0.060), int(h * 0.618)),
             "explorer_this_pc": (int(w * 0.060), int(h * 0.813)),
             "explorer_drive_b": (int(w * 0.060), int(h * 0.852)),
             "explorer_drive_c": (int(w * 0.060), int(h * 0.892)),
@@ -1005,6 +1077,12 @@ async def handsfree_mode(
             await asyncio.to_thread(pyautogui.hscroll, amt if direction == "right" else -amt)
         else:
             await asyncio.to_thread(pyautogui.scroll, amt if direction == "up" else -amt)
+        try:
+            from tools.opensky_features import record_scroll_direction
+
+            record_scroll_direction(direction)
+        except Exception:
+            pass
         note = f"Scrolled {direction}"
     elif act == "auto_scroll":
         if _AUTO_SCROLL_TASK is not None and not _AUTO_SCROLL_TASK.done():
@@ -1019,9 +1097,16 @@ async def handsfree_mode(
             _AUTO_SCROLL_TASK.cancel()
         note = "Stopped auto-scroll"
     elif act == "shortcut":
+        _no_refocus = {
+            "open explorer", "file explorer", "open settings", "command palette",
+            "two finger tap", "pinch in", "pinch out",
+            "three finger tap", "three finger swipe up", "three finger swipe down",
+            "three finger swipe left", "three finger swipe right",
+            "four finger tap", "four finger swipe left", "four finger swipe right",
+        }
         if target in _CHROME_NORMAL_SHORTCUTS:
             await asyncio.to_thread(_focus_browser_sync, getattr(context, "target_hwnd", None))
-        elif target in _NORMAL_MODE_SHORTCUTS and target not in {"open explorer", "file explorer", "open settings", "command palette"}:
+        elif target in _NORMAL_MODE_SHORTCUTS and target not in _no_refocus:
             await asyncio.to_thread(_focus_explorer_sync, getattr(context, "target_hwnd", None))
         await asyncio.to_thread(_run_shortcut, target)
         note = f"Shortcut: {target}"

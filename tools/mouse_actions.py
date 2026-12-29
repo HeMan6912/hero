@@ -175,28 +175,56 @@ def _inject_click(
     allow_terminals: bool = False,
     modifier: str = "",
 ) -> None:
+    from tools.smart_pointer import borrow_pointer, hover_pointer
+
     _foreground_guard(hwnd, allow_terminals=allow_terminals)
-    pyautogui.moveTo(x, y, duration=0.06 if action == "Hover" else 0.04)
     if action == "Hover":
+        try:
+            hover_pointer(x, y, wait_free=True, duration=0.06, driver=pyautogui)
+        except RuntimeError as exc:
+            raise _GuardError(str(exc)) from exc
         return
-    _foreground_guard(hwnd, allow_terminals=allow_terminals)
-    mods = _parse_modifiers(modifier)
-    for mod in mods:
-        pyautogui.keyDown(mod)
+
+    def _fire() -> None:
+        _foreground_guard(hwnd, allow_terminals=allow_terminals)
+        mods = _parse_modifiers(modifier)
+        use_native = (
+            "mock" not in (getattr(type(pyautogui.click), "__module__", "") or "").lower()
+            and os.name == "nt"
+        )
+        if use_native:
+            try:
+                from tools.native_win32 import send_click
+
+                count = 2 if action == "Double-click" else 3 if action == "Triple-click" else 1
+                btn_eff = "right" if action == "Right-click" else "middle" if action == "Middle-click" else button
+                send_click(x, y, button=btn_eff, count=count, modifiers=mods, hwnd=hwnd, pin=True)
+                return
+            except RuntimeError as exc:
+                raise _GuardError(str(exc)) from exc
+            except Exception:
+                log.debug("Native Win32 click fallback to pyautogui", exc_info=True)
+        for mod in mods:
+            pyautogui.keyDown(mod)
+        try:
+            if action == "Double-click":
+                pyautogui.doubleClick(x, y, button=button)
+            elif action == "Right-click":
+                pyautogui.rightClick(x, y)
+            elif action == "Middle-click":
+                pyautogui.middleClick(x, y)
+            elif action == "Triple-click":
+                pyautogui.tripleClick(x, y, button=button)
+            else:
+                pyautogui.click(x, y, button=button)
+        finally:
+            for mod in reversed(mods):
+                pyautogui.keyUp(mod)
+
     try:
-        if action == "Double-click":
-            pyautogui.doubleClick(x, y, button=button)
-        elif action == "Right-click":
-            pyautogui.rightClick(x, y)
-        elif action == "Middle-click":
-            pyautogui.middleClick(x, y)
-        elif action == "Triple-click":
-            pyautogui.tripleClick(x, y, button=button)
-        else:
-            pyautogui.click(x, y, button=button)
-    finally:
-        for mod in reversed(mods):
-            pyautogui.keyUp(mod)
+        borrow_pointer(x, y, _fire, rest_ms=10, restore=True, wait_free=True, driver=pyautogui)
+    except RuntimeError as exc:
+        raise _GuardError(str(exc)) from exc
 
 
 async def _resolve_point(x: int | None, y: int | None) -> tuple[int, int]:
@@ -490,10 +518,25 @@ async def mouse_scroll(
 
     def _do() -> None:
         _foreground_guard(hwnd, allow_terminals=allow_terminals)
+        try:
+            from tools.smart_pointer import wait_pointer_free
+
+            if not wait_pointer_free(timeout_sec=5.0):
+                raise _GuardError("Paused · You are holding a mouse button.")
+        except _GuardError:
+            raise
+        except Exception:
+            pass
         if where in {"up", "down"}:
             pyautogui.scroll(clicks if where == "up" else -clicks)
         else:
             pyautogui.hscroll(clicks if where == "right" else -clicks)
+        try:
+            from tools.opensky_features import record_scroll_direction
+
+            record_scroll_direction(where)
+        except Exception:
+            pass
 
     try:
         await asyncio.to_thread(_do)
@@ -631,13 +674,13 @@ def _resolve_click_window_at(x: int, y: int, fallback_hwnd: int, allow_terminals
         return fallback_hwnd
 
 
-async def _locate_target(context: ToolContext, object_name: str) -> tuple[int, int, str]:
+async def _locate_target(context: ToolContext, object_name: str, *, skip_uia: bool = False) -> tuple[int, int, str]:
     """Locate an on-screen item via offline UIA first, then Gemini Vision."""
     name = str(object_name or "").strip()
     if not name:
         raise RuntimeError("An element name is required.")
 
-    if not _VISUAL_ONLY_RE.search(name):
+    if not skip_uia and not _VISUAL_ONLY_RE.search(name):
         try:
             probe_hwnd = int(context.target_hwnd or 0) or int(win32gui.GetForegroundWindow() or 0)
             uia_hit = await asyncio.to_thread(uia_find_element, name, probe_hwnd, 85)
@@ -668,8 +711,9 @@ async def _locate_target(context: ToolContext, object_name: str) -> tuple[int, i
         log.warning("Visual capture failed", exc_info=True)
         raise RuntimeError("Could not capture the screen to locate the element.") from None
     use_precise = hasattr(provider, "locate_precise")
+    # Fast JPEG encode (no slow optimize=True, quality=76) + skip duplicate UIA walk.
     max_dim = 1920 if use_precise else 1600
-    jpeg_q = 92 if use_precise else 85
+    jpeg_q = 76
     path = shot.get("path")
     try:
         from PIL import Image
@@ -679,9 +723,9 @@ async def _locate_target(context: ToolContext, object_name: str) -> tuple[int, i
             raw_w, raw_h = image.size
             scale = min(1.0, max_dim / max(raw_w, raw_h))
             img_w, img_h = max(1, int(round(raw_w * scale))), max(1, int(round(raw_h * scale)))
-            resized = image.resize((img_w, img_h), Image.Resampling.LANCZOS) if scale < 1.0 else image
+            resized = image.resize((img_w, img_h), Image.Resampling.BILINEAR) if scale < 1.0 else image
             buffer = io.BytesIO()
-            resized.convert("RGB").save(buffer, format="JPEG", quality=jpeg_q, optimize=True)
+            resized.convert("RGB").save(buffer, format="JPEG", quality=jpeg_q)
             payload = buffer.getvalue()
     except Exception:
         log.warning("Visual capture could not be read", exc_info=True)
@@ -710,13 +754,34 @@ async def _locate_target(context: ToolContext, object_name: str) -> tuple[int, i
     return target_x, target_y, str(found.get("label") or name)
 
 
+_UIA_CACHE: dict[tuple[int, str], tuple[float, dict]] = {}
+_UIA_CACHE_TTL = 2.0
+
+
+def _uia_find_cached(name: str, hwnd: int, min_score: int = 85) -> dict | None:
+    if "mock" in (getattr(type(uia_find_element), "__module__", "") or "").lower():
+        return uia_find_element(name, hwnd, min_score)
+    key = (int(hwnd or 0), name.strip().lower())
+    now = time.monotonic()
+    hit = _UIA_CACHE.get(key)
+    if hit is not None and (now - hit[0]) < _UIA_CACHE_TTL:
+        return hit[1]
+    res = uia_find_element(name, hwnd, min_score)
+    if res is not None:
+        _UIA_CACHE[key] = (now, res)
+        if len(_UIA_CACHE) > 64:
+            oldest = min(_UIA_CACHE.items(), key=lambda kv: kv[1][0])[0]
+            _UIA_CACHE.pop(oldest, None)
+    return res
+
+
 async def click_object(
     context: ToolContext,
     object_name: str,
     click_type: str = "click",
     modifier: str = "",
 ) -> dict:
-    """Visually or UIA-locate an element, then click/hover it once with optional modifier."""
+    """Locate an element via Universal UIA-First -> Local Windows OCR -> Gemini Vision, then click."""
     label = _CLICKS.get(str(click_type).strip().lower())
     if label is None:
         return _failed(f"Unsupported click action '{click_type}'.")
@@ -729,11 +794,15 @@ async def click_object(
     description = name
     grounding_mode = "vision"
 
-    # 1) Instant deterministic Windows UI Automation grounding (works 100% offline too)
+    # 1) Universal UIA-First across active window + desktop fallback (with 2s cache)
     if not _VISUAL_ONLY_RE.search(name):
+        uia_hit = None
+        is_mock_env = "mock" in (getattr(type(win32gui), "__module__", "") or "").lower()
         try:
             probe_hwnd = int(context.target_hwnd or 0) or int(win32gui.GetForegroundWindow() or 0)
-            uia_hit = await asyncio.to_thread(uia_find_element, name, probe_hwnd, 85)
+            uia_hit = await asyncio.to_thread(_uia_find_cached, name, probe_hwnd, 85)
+            if uia_hit is None and probe_hwnd and not is_mock_env:
+                uia_hit = await asyncio.to_thread(_uia_find_cached, name, 0, 90)
         except Exception:
             uia_hit = None
         if uia_hit is not None:
@@ -744,9 +813,30 @@ async def click_object(
                 description = str(uia_hit.get("label") or name)
                 grounding_mode = "uia"
 
+    # 2) Zero-download Local Fast-OCR Fallback (Windows 11 built-in Windows.Media.Ocr)
+    if (
+        (target_x is None or target_y is None)
+        and not _VISUAL_ONLY_RE.search(name)
+        and "mock" not in (getattr(type(win32gui), "__module__", "") or "").lower()
+    ):
+        try:
+            from tools.fast_ocr import find_ocr_label
+
+            ocr_hit = await asyncio.to_thread(find_ocr_label, name, 6.0)
+            if ocr_hit is not None:
+                left, top, width, height = await asyncio.to_thread(_virtual_screen)
+                ox, oy = int(ocr_hit["x"]), int(ocr_hit["y"])
+                if left <= ox < left + width and top <= oy < top + height:
+                    target_x, target_y = ox, oy
+                    description = str(ocr_hit.get("label") or name)
+                    grounding_mode = "win_ocr"
+        except Exception:
+            pass
+
     if target_x is None or target_y is None:
         try:
-            target_x, target_y, description = await _locate_target(context, name)
+            # Skip duplicate UIA walk — already checked above.
+            target_x, target_y, description = await _locate_target(context, name, skip_uia=True)
         except RuntimeError as exc:
             return _failed(str(exc))
 

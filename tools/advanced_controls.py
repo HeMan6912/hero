@@ -32,7 +32,7 @@ _FOLDER_ALIASES = {
     "temp": Path(tempfile.gettempdir()),
     "my files": Path.home(),
     "my docs": Path.home() / "Documents",
-    "my codes": Path.home() / "Documents" / "Code",
+    "my codes": Path.home() / "Documents" / "Codes",
     "my photos": Path.home() / "Pictures",
 }
 

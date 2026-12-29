@@ -190,11 +190,12 @@ class InputEdit(QTextEdit):
             f"""
             QTextEdit {{
                 background: transparent;
-                color: #e4ebff;
+                color: #f2f6ff;
                 border: none;
-                border-radius: 6px;
-                padding: 2px 4px;
-                font-size: 12px;
+                border-radius: 8px;
+                padding: 3px 6px;
+                font-size: 12.5px;
+                font-weight: 500;
                 selection-background-color: {ui_cfg.accent};
                 selection-color: #0b0d14;
             }}
@@ -376,16 +377,22 @@ class SpotlightWindow(QWidget):
         )
         self._drag_handle.installEventFilter(self)
         self._drag_handle_in_layout = False
-        self._orb = GlowOrb(12 if (docked or compact) else 14)
+        self._orb = GlowOrb(22 if (docked or compact) else 26)
         header.addWidget(self._orb)
-        title = QLabel("Hero")
+        title = QLabel("HERO")
         title.setStyleSheet(
-            f"color: {ui_cfg.text}; font-size: 13px; font-weight: 600;"
+            "color: #38bdf8;"
+            " font-family: 'Agency FB', 'Bahnschrift', 'Consolas', sans-serif;"
+            " font-size: 18px; font-weight: 800; letter-spacing: 3.0px;"
+            " padding-left: 2px;"
         )
         header.addWidget(title)
         self._provider_badge = QLabel()
         self._provider_badge.setStyleSheet(
-            f"color: {ui_cfg.muted_text}; font-size: 10px;"
+            "color: #b7c8f8; font-size: 10px; font-weight: 600;"
+            " background: rgba(125, 207, 255, 0.10);"
+            " border: 1px solid rgba(125, 207, 255, 0.22);"
+            " border-radius: 9px; padding: 2px 7px;"
         )
         if compact:
             self._provider_badge.setMaximumWidth(96)
@@ -395,20 +402,28 @@ class SpotlightWindow(QWidget):
         header.addStretch(1)
 
         header_btn_css = (
-            "QPushButton { background: transparent; color: rgba(190, 202, 232, 0.56);"
-            " border: none; border-radius: 6px;"
-            " padding: 2px 7px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }"
-            "QPushButton:checked { background: rgba(122, 162, 247, 0.16); color: #c0d6ff; }"
-            if compact else
-            "QPushButton { background: rgba(255, 255, 255, 0.04); color: #9aa5ce;"
-            " border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 7px;"
-            " padding: 3px 8px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background: rgba(122, 162, 247, 0.18);"
-            " border-color: rgba(122, 162, 247, 0.40); color: #ffffff; }"
-            "QPushButton:checked { background: rgba(122, 162, 247, 0.20);"
-            " border-color: rgba(122, 162, 247, 0.45); color: #c0d6ff; }"
+            "QPushButton { background: rgba(255, 255, 255, 0.055); color: #cbd6f8;"
+            " border: 1px solid rgba(255, 255, 255, 0.10); border-radius: 8px;"
+            " padding: 3px 9px; font-size: 11px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(125, 207, 255, 0.20);"
+            " border-color: rgba(125, 207, 255, 0.50); color: #ffffff; }"
+            "QPushButton:pressed { background: rgba(125, 207, 255, 0.30); }"
+            "QPushButton:checked { background: rgba(122, 162, 247, 0.28);"
+            " border-color: rgba(125, 207, 255, 0.58); color: #e8f1ff; }"
         )
+        self._info_btn = QPushButton("?")
+        self._info_btn.setFixedSize(22, 22)
+        self._info_btn.setToolTip("Hero Guide — Requirements, How to Use, Commands & Settings")
+        self._info_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._info_btn.setStyleSheet(
+            "QPushButton { background: transparent; color: #cbd6f8;"
+            " border: none; border-radius: 11px;"
+            " font-size: 13px; font-weight: 600; padding: 0; }"
+            "QPushButton:hover { color: #ffffff; background: rgba(255, 255, 255, 0.10); }"
+        )
+        self._info_btn.clicked.connect(self._open_info_guide)
+        header.addWidget(self._info_btn)
+
         self._history_btn = QPushButton("History")
         self._history_btn.setCheckable(True)
         self._history_btn.setToolTip("Browse past chat sessions (Ctrl+H)")
@@ -574,7 +589,14 @@ class SpotlightWindow(QWidget):
         self._transcript = QWidget()
         self._transcript.setMinimumWidth(0)
         self._transcript.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self._transcript.setStyleSheet("background: transparent;")
+        self._transcript.setStyleSheet(
+            "QScrollArea, QWidget { background: transparent; }"
+            "QScrollBar:vertical { background: transparent; width: 5px; margin: 2px 1px; }"
+            "QScrollBar::handle:vertical { background: rgba(125, 207, 255, 0.24); border-radius: 2px; min-height: 24px; }"
+            "QScrollBar::handle:vertical:hover { background: rgba(125, 207, 255, 0.48); }"
+            "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }"
+            "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: none; }"
+        )
         self._transcript_layout = QVBoxLayout(self._transcript)
         self._transcript_layout.setContentsMargins(0, 0, 2, 0)
         self._transcript_layout.setSpacing(6)
@@ -775,9 +797,13 @@ class SpotlightWindow(QWidget):
         self._composer_card.setStyleSheet(
             """
             QFrame#composerCard {
-                background: rgba(255, 255, 255, 0.05);
-                border: none;
-                border-radius: 10px;
+                background: rgba(18, 24, 42, 0.72);
+                border: 1px solid rgba(125, 207, 255, 0.20);
+                border-radius: 14px;
+            }
+            QFrame#composerCard:hover {
+                background: rgba(22, 30, 52, 0.84);
+                border: 1px solid rgba(125, 207, 255, 0.55);
             }
             """
         )
@@ -795,9 +821,10 @@ class SpotlightWindow(QWidget):
         toolbar.setContentsMargins(0, 0, 0, 0)
         toolbar.setSpacing(4)
         ghost_btn_css = (
-            "QPushButton { background: transparent; color: #7e89b3;"
-            " border: none; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 0.08); color: #eef2ff; }"
+            "QPushButton { background: transparent; color: #8c99c8;"
+            " border: none; border-radius: 7px; padding: 3px 7px; font-size: 11px; font-weight: 500; }"
+            "QPushButton:hover { background: rgba(125, 207, 255, 0.14); color: #f4f7ff; }"
+            "QPushButton:pressed { background: rgba(125, 207, 255, 0.24); color: #ffffff; }"
             "QPushButton:disabled { color: #454c6b; background: transparent; }"
         )
         self._apps_dot_btn = QPushButton()
@@ -847,11 +874,11 @@ class SpotlightWindow(QWidget):
         )
         self._wake_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._wake_btn.setStyleSheet(
-            "QPushButton { background: transparent; color: #7e89b3;"
-            " border: none; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 0.08); color: #eef2ff; }"
-            "QPushButton:checked { color: #7dcfff; background: rgba(125,207,255,0.12); }"
-            "QPushButton:disabled { color: #454c6b; background: transparent; }"
+            "QPushButton { background: rgba(255,255,255,0.03); color: #95a4d4;"
+            " border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 3px 8px; font-size: 11px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(125,207,255,0.16); border-color: rgba(125,207,255,0.40); color: #ffffff; }"
+            "QPushButton:checked { color: #9ce6ff; background: rgba(125,207,255,0.22); border-color: rgba(125,207,255,0.55); }"
+            "QPushButton:disabled { color: #454c6b; background: transparent; border-color: transparent; }"
         )
         self._wake_btn.toggled.connect(self.wake_toggled.emit)
         toolbar.addWidget(self._wake_btn)
@@ -861,11 +888,11 @@ class SpotlightWindow(QWidget):
         self._live_btn.setToolTip("Live Talk: auto-listen for follow-ups after Hero replies")
         self._live_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self._live_btn.setStyleSheet(
-            "QPushButton { background: transparent; color: #7e89b3;"
-            " border: none; border-radius: 6px; padding: 3px 6px; font-size: 11px; font-weight: 500; }"
-            "QPushButton:hover { background: rgba(255, 255, 255, 0.08); color: #eef2ff; }"
-            "QPushButton:checked { color: #9ece6a; background: rgba(158,206,106,0.14); }"
-            "QPushButton:disabled { color: #454c6b; background: transparent; }"
+            "QPushButton { background: rgba(255,255,255,0.03); color: #95a4d4;"
+            " border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 3px 8px; font-size: 11px; font-weight: 600; }"
+            "QPushButton:hover { background: rgba(158,206,106,0.18); border-color: rgba(158,206,106,0.45); color: #ffffff; }"
+            "QPushButton:checked { color: #c7f29b; background: rgba(158,206,106,0.24); border-color: rgba(158,206,106,0.58); }"
+            "QPushButton:disabled { color: #454c6b; background: transparent; border-color: transparent; }"
         )
         self._live_btn.toggled.connect(self.live_talk_toggled.emit)
         toolbar.addWidget(self._live_btn)
@@ -948,13 +975,13 @@ class SpotlightWindow(QWidget):
         self._grip_row.addWidget(self._size_grip)
 
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
-        self._fade.setDuration(ui_cfg.fade_ms)
-        self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._fade.setDuration(max(120, int(ui_cfg.fade_ms)))
+        self._fade.setEasingCurve(QEasingCurve.Type.OutExpo)
         self._fade.finished.connect(self._fade_done)
 
         self._slide_anim = QPropertyAnimation(self, b"pos", self)
-        self._slide_anim.setDuration(ui_cfg.fade_ms)
-        self._slide_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._slide_anim.setDuration(max(150, int(ui_cfg.fade_ms) + 30))
+        self._slide_anim.setEasingCurve(QEasingCurve.Type.OutExpo)
 
         QShortcut(QKeySequence(Qt.Key.Key_Escape), self, activated=self._escape)
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self._on_new_chat_clicked)
@@ -1169,6 +1196,8 @@ class SpotlightWindow(QWidget):
         except Exception:
             pass
         self._hiding = False
+        self._fade.setEasingCurve(QEasingCurve.Type.OutExpo)
+        self._slide_anim.setEasingCurve(QEasingCurve.Type.OutExpo)
         self._fade.stop()
         self._slide_anim.stop()
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
@@ -1247,6 +1276,7 @@ class SpotlightWindow(QWidget):
             self.voice_cancel_requested.emit()
         self._fade.stop()
         self._slide_anim.stop()
+        self._fade.setEasingCurve(QEasingCurve.Type.InCubic)
         self._fade.setStartValue(self.windowOpacity())
         self._fade.setEndValue(0.0)
         self._fade.start()
@@ -1874,22 +1904,34 @@ class SpotlightWindow(QWidget):
         self._root_layout.setSpacing(5 if compact else (6 if docked else 8))
 
     def _apply_accent_styles(self, accent: str) -> None:
-        col = accent if (isinstance(accent, str) and accent.startswith("#") and len(accent) in (4, 7)) else "#7aa2f7"
+        col = accent if (isinstance(accent, str) and accent.startswith("#") and len(accent) in (4, 7)) else "#4f8cff"
+        end_raw = getattr(self._ui, "accent_end", "#7c5cff") if hasattr(self, "_ui") else "#7c5cff"
+        col_end = end_raw if (isinstance(end_raw, str) and end_raw.startswith("#") and len(end_raw) in (4, 7)) else "#7c5cff"
+        use_grad = bool(getattr(self._ui, "gradient_enabled", True)) if hasattr(self, "_ui") else True
+        bg_css = (
+            f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {col}, stop:1 {col_end})"
+            if use_grad else col
+        )
         self._send_btn.setStyleSheet(
             f"""
             QPushButton {{
-                background: {col};
-                color: #0b0d14;
-                border: none;
-                border-radius: 8px;
-                padding: 4px 12px; font-weight: 600; font-size: 11px;
+                background: {bg_css};
+                color: #ffffff;
+                border: 1px solid rgba(173, 210, 255, 0.45);
+                border-radius: 10px;
+                padding: 5px 15px; font-weight: 700; font-size: 11.5px;
             }}
             QPushButton:hover {{
+                background: {bg_css};
+                border-color: rgba(255, 255, 255, 0.80);
+            }}
+            QPushButton:pressed {{
                 background: {col};
             }}
             QPushButton:disabled {{
-                background: rgba(255, 255, 255, 0.06);
-                color: #4f5779;
+                background: rgba(255, 255, 255, 0.07);
+                color: #556085;
+                border-color: rgba(255, 255, 255, 0.06);
             }}
             """
         )
@@ -2248,6 +2290,14 @@ class SpotlightWindow(QWidget):
         self.show_history_panel(False)
         self.show_settings_panel(False)
         self.new_chat_requested.emit()
+
+    def _open_info_guide(self) -> None:
+        from pathlib import Path
+        import webbrowser
+
+        guide = Path(__file__).resolve().parents[1] / "hero_guide.html"
+        if guide.is_file():
+            webbrowser.open(guide.as_uri())
 
     def _toggle_history_panel(self) -> None:
         want_show = self._history_panel.isHidden()
@@ -2676,6 +2726,38 @@ class SpotlightWindow(QWidget):
         self._set_accent.currentIndexChanged.connect(_on_accent_combo_changed)
         self._set_accent.editTextChanged.connect(lambda _t: _on_accent_combo_changed())
         f_ui.addRow(_lbl("Accent preset"), self._set_accent)
+
+        def _make_color_picker_row(default_hex: str) -> tuple[QHBoxLayout, QLineEdit]:
+            row = QHBoxLayout()
+            row.setSpacing(5)
+            edit = QLineEdit(default_hex)
+            edit.setPlaceholderText("#RRGGBB")
+            pick = QPushButton("Pick")
+            pick.setFixedWidth(48)
+            pick.setCursor(Qt.CursorShape.PointingHandCursor)
+            pick.setStyleSheet(header_btn_css)
+            def _pick(_checked=False, target=edit):
+                from PyQt6.QtWidgets import QColorDialog
+                cur = QColor(target.text().strip()) if QColor(target.text().strip()).isValid() else QColor(default_hex)
+                chosen = QColorDialog.getColor(cur, self, "Pick gradient color")
+                if chosen.isValid():
+                    target.setText(chosen.name())
+            pick.clicked.connect(_pick)
+            row.addWidget(edit, 1)
+            row.addWidget(pick)
+            return row, edit
+
+        self._set_grad_enabled = QCheckBox("Enable gradient color across Hero UI")
+        f_ui.addRow("", self._set_grad_enabled)
+        grad_end_row, self._set_accent_end = _make_color_picker_row("#7c5cff")
+        f_ui.addRow(_lbl("Gradient end"), grad_end_row)
+
+        self._set_notch_grad_enabled = QCheckBox("Dynamic Island gradient color")
+        f_ui.addRow("", self._set_notch_grad_enabled)
+        n_start_row, self._set_notch_grad_start = _make_color_picker_row("#0b1224")
+        f_ui.addRow(_lbl("Island start"), n_start_row)
+        n_end_row, self._set_notch_grad_end = _make_color_picker_row("#1a1438")
+        f_ui.addRow(_lbl("Island end"), n_end_row)
 
         self._set_hotkey = QLineEdit()
         self._set_hotkey.setPlaceholderText("ctrl+space")
@@ -3318,6 +3400,12 @@ class SpotlightWindow(QWidget):
         else:
             self._set_accent.setCurrentText(acc)
         self._set_accent.blockSignals(False)
+        if hasattr(self, "_set_grad_enabled"):
+            self._set_grad_enabled.setChecked(bool(ui.get("gradient_enabled", True)))
+            self._set_accent_end.setText(str(ui.get("accent_end", "#7c5cff")))
+            self._set_notch_grad_enabled.setChecked(bool(ui.get("notch_grad_enabled", True)))
+            self._set_notch_grad_start.setText(str(ui.get("notch_grad_start", "#0b1224")))
+            self._set_notch_grad_end.setText(str(ui.get("notch_grad_end", "#1a1438")))
         self._set_hotkey.setText(str(ui.get("hotkey", "ctrl+space")))
         self._set_auto_hide.setChecked(bool(ui.get("auto_hide", True)))
 
@@ -3357,7 +3445,7 @@ class SpotlightWindow(QWidget):
         self._set_ptt_hotkey.setText(str(voice.get("push_to_talk_hotkey", "ctrl+shift+v")))
         self._set_wake_phrase.setText(str(voice.get("wake_phrase", "hey hero")))
         self._set_voice_lang.setCurrentText(str(voice.get("language", "auto")))
-        self._set_silence_sec.setValue(float(voice.get("silence_seconds", 3.0)))
+        self._set_silence_sec.setValue(float(voice.get("silence_seconds", 1.5)))
         self._set_tts_enabled.setChecked(bool(voice.get("tts_enabled", False)))
         self._set_auto_submit.setChecked(bool(voice.get("auto_submit", False)))
         self._set_offline_tts.setChecked(bool(voice.get("offline_tts_fallback", False)))
@@ -3420,6 +3508,11 @@ class SpotlightWindow(QWidget):
                 "background": getattr(self, "_set_color_background").text().strip() or getattr(self._ui, "background", ""),
                 "border": getattr(self, "_set_color_border").text().strip() or getattr(self._ui, "border", ""),
                 "accent": accent_val,
+                "gradient_enabled": bool(self._set_grad_enabled.isChecked()) if hasattr(self, "_set_grad_enabled") else True,
+                "accent_end": (self._set_accent_end.text().strip() if hasattr(self, "_set_accent_end") else "") or "#7c5cff",
+                "notch_grad_enabled": bool(self._set_notch_grad_enabled.isChecked()) if hasattr(self, "_set_notch_grad_enabled") else True,
+                "notch_grad_start": (self._set_notch_grad_start.text().strip() if hasattr(self, "_set_notch_grad_start") else "") or "#0b1224",
+                "notch_grad_end": (self._set_notch_grad_end.text().strip() if hasattr(self, "_set_notch_grad_end") else "") or "#1a1438",
                 "text": getattr(self, "_set_color_text").text().strip() or getattr(self._ui, "text", ""),
                 "muted_text": getattr(self, "_set_color_muted_text").text().strip() or getattr(self._ui, "muted_text", ""),
                 "manual_x": int(self.geometry().x()) if self._set_manual_window.isChecked() else int(getattr(self._ui, "manual_x", 0)),

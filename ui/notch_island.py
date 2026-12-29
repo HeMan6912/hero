@@ -596,6 +596,14 @@ class TopNotchIsland(QWidget):
             event.acceptProposedAction()
         self.update()
 
+    def apply_gradient(self, enabled: bool = True, start: str = "#0b1224", end: str = "#1a1438") -> None:
+        self._grad_enabled = bool(enabled)
+        if isinstance(start, str) and QColor(start).isValid():
+            self._grad_start = start
+        if isinstance(end, str) and QColor(end).isValid():
+            self._grad_end = end
+        self.update()
+
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -615,9 +623,21 @@ class TopNotchIsland(QWidget):
         else:
             path.addRoundedRect(QRectF(1.0, 1.0, w - 2.0, h - 2.0), r, r)
 
-        bg_grad = QLinearGradient(0.0, 0.0, 0.0, h)
-        bg_grad.setColorAt(0.0, QColor(9, 11, 18, 246))
-        bg_grad.setColorAt(1.0, QColor(9, 11, 18, 240))
+        bg_grad = QLinearGradient(0.0, 0.0, w, h)
+        if getattr(self, "_grad_enabled", True):
+            c1 = QColor(getattr(self, "_grad_start", "#0b1224"))
+            c2 = QColor(getattr(self, "_grad_end", "#1a1438"))
+            if not c1.isValid():
+                c1 = QColor(11, 18, 36)
+            if not c2.isValid():
+                c2 = QColor(26, 20, 56)
+            c1.setAlpha(244)
+            c2.setAlpha(242)
+            bg_grad.setColorAt(0.0, c1)
+            bg_grad.setColorAt(1.0, c2)
+        else:
+            bg_grad.setColorAt(0.0, QColor(9, 11, 18, 246))
+            bg_grad.setColorAt(1.0, QColor(9, 11, 18, 240))
         p.fillPath(path, bg_grad)
 
         if self._drag_hover:

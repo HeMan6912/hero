@@ -97,6 +97,7 @@ def test_registry() -> None:
         "save_screen_image", "bluetooth_devices", "wifi_devices", "audio_devices", "schedule_action",
         "inspect_pc", "pc_control", "skydive_pilot", "skydive_overlay", "coding_sessions", "shorts_mode", "handsfree_mode",
         "find_and_act", "quick_media_pdf", "app_shortcuts", "autopilot_routine", "command_pack",
+        "check_my_computer", "opensky_label", "repeat_scroll", "workflow_runner",
     }
     check("all tools registered", set(registry.names) == expected)
     declarations = registry.gemini_declarations()

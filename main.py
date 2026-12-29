@@ -225,6 +225,11 @@ class HeroApp(QObject):
         self.tts.speaking_changed.connect(self._on_tts_speaking_changed)
 
         self.tray.show_requested.connect(self.window.show_animated)
+        try:
+            from tools.native_win32 import prewarm_uia_async
+            QTimer.singleShot(800, prewarm_uia_async)
+        except Exception:
+            pass
         self.tray.settings_requested.connect(self._open_settings_from_tray)
         self.tray.clear_requested.connect(self._clear_session)
         self.tray.voice_toggled.connect(self._toggle_voice)
@@ -286,6 +291,7 @@ class HeroApp(QObject):
 
     @asyncSlot(str, list)
     async def _on_submit(self, text: str, attachments: list) -> None:
+        self._last_user_query = str(text or "")
         features = getattr(self.cfg, "features", None)
         if getattr(features, "custom_macros", True):
             expanded = self.memory.match_macro(text)
@@ -348,6 +354,16 @@ class HeroApp(QObject):
             self.voice.complete_review()
             self._schedule_idle_trim(15000)
 
+    @staticmethod
+    def _is_time_query(query: str) -> bool:
+        import re as _re
+        q = _re.sub(r"[^a-z0-9' ]+", " ", (query or "").lower()).strip()
+        q = _re.sub(r"\s+", " ", q)
+        return bool(_re.fullmatch(
+            r"(?:hey hero )?(?:please )?(?:what(?:'s|s| is) (?:the )?(?:current )?time(?: right now| now)?|tell me (?:the )?(?:current )?time|say (?:the )?time|check (?:the )?time|(?:current )?time(?: now| please)?|time is it)",
+            q,
+        ))
+
     def _speak_response(self, text: str) -> None:
         was_voice = bool(self.__dict__.get("_voice_turn_pending", False))
         self._voice_turn_pending = False
@@ -360,6 +376,15 @@ class HeroApp(QObject):
             getattr(getattr(self.cfg, "features", None), "live_talk", False)
             and self.cfg.voice.enabled
         )
+        time_audio = HeroApp._is_time_query(str(self.__dict__.get("_last_user_query", "")))
+        if time_audio:
+            self._last_user_query = ""
+            if self._readback_task is not None:
+                self._readback_task.cancel()
+            self._awaiting_live_talk = live
+            self.voice.set_blocked("synthesis", True)
+            self._readback_task = asyncio.create_task(self._read_response(text, force=True))
+            return
         if self.cfg.voice.tts_enabled:
             if self._readback_task is not None:
                 self._readback_task.cancel()
@@ -406,6 +431,12 @@ class HeroApp(QObject):
             self.edge_orb.hide()
         notch = getattr(self, "notch", None)
         if notch is not None:
+            if hasattr(notch, "apply_gradient"):
+                notch.apply_gradient(
+                    bool(getattr(self.cfg.ui, "notch_grad_enabled", True)),
+                    str(getattr(self.cfg.ui, "notch_grad_start", "#0b1224")),
+                    str(getattr(self.cfg.ui, "notch_grad_end", "#1a1438")),
+                )
             show_notch = bool(getattr(getattr(self.cfg, "features", None), "notch_island", True))
             combined_open = self.window.isVisible() and not self.window._is_manual() and not self.window._is_right_docked()
             nx = int(getattr(self.cfg.ui, "notch_x", -1))
@@ -831,9 +862,9 @@ class HeroApp(QObject):
         self._voice_turn_pending = False
         self.window.show_toast(message)
 
-    async def _read_response(self, text: str) -> None:
+    async def _read_response(self, text: str, force: bool = False) -> None:
         try:
-            await self.tts.speak(text)
+            await self.tts.speak(text, force=force)
         except asyncio.CancelledError:
             self._awaiting_live_talk = False
             raise

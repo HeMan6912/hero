@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import sys
 import tempfile
 import unittest
@@ -288,7 +287,7 @@ class ProductivityToolsTests(unittest.TestCase):
 
         ai_cmd = match_local_command("open ai")
         self.assertEqual((ai_cmd.name, ai_cmd.args), ("launch_application", {"app_name": "ai"}))
-        lnk = Path(os.environ.get("APPDATA", "")) / r"Microsoft\Windows\Start Menu\Programs\Chrome Apps\HERO.lnk"
+        lnk = Path(r"C:\Users\heman\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Chrome Apps\HERO.lnk")
         if lnk.exists():
             self.assertEqual(_resolve_app("ai"), str(lnk))
 

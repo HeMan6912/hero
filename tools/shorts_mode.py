@@ -37,7 +37,10 @@ _SHORTS_DIR_NAME = "shorts_mode"
 _DEFAULT_INTERVAL = 4.0
 _CALIBRATION_SECONDS = 3.0
 _SCROLL_BUFFER_SECONDS = 0.5
-_GEMINI_VISION_MODELS = ("gemini-2.5-flash", "gemini-3.5-flash-lite")
+_GEMINI_VISION_MODELS = ("gemini-3.5-flash-lite", "gemini-2.5-flash", "gemini-3.8-flash")
+_MAX_SHORTS_FILES = 150
+_MIN_BAR_RATE = 0.5   # %/s -> max ~200s video
+_MAX_BAR_RATE = 30.0  # %/s -> min ~3.3s video (rejects noisy pixel spikes)
 
 _STATE_LOCK = threading.Lock()
 _ACTIVE = False
@@ -92,14 +95,26 @@ def cleanup_old_shorts_screenshots(max_age_days: int = 7) -> int:
         return 0
     cutoff = time.time() - max(1, int(max_age_days)) * 24 * 3600
     removed = 0
+    files: list[Path] = []
     for item in folder.iterdir():
         try:
             if item.is_file() and item.suffix.lower() in {".jpg", ".jpeg", ".png"}:
                 if item.stat().st_mtime < cutoff:
                     item.unlink()
                     removed += 1
+                else:
+                    files.append(item)
         except OSError:
             pass
+    # Also enforce a bounded disk count cap (keep newest _MAX_SHORTS_FILES).
+    if len(files) > _MAX_SHORTS_FILES:
+        files.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0.0, reverse=True)
+        for extra in files[_MAX_SHORTS_FILES:]:
+            try:
+                extra.unlink()
+                removed += 1
+            except OSError:
+                pass
     if removed:
         log.info("Shorts mode: auto-deleted %d screenshot(s) older than %d days", removed, max_age_days)
     return removed
@@ -157,39 +172,50 @@ def _find_video_browser_hwnd(preferred_hwnd: int | None) -> int | None:
 
 
 def _focus_and_scroll_next_sync(hwnd: int | None, *, force_wheel: bool = False) -> bool:
-    """Focus the browser and advance by EXACTLY ONE Short/Reel (corner/failsafe-proof)."""
+    """Focus the browser and advance by EXACTLY ONE Short/Reel.
+
+    Uses a direct Win32 SendInput mouse-wheel event over the video player center
+    inside borrow_pointer (works even when the Shorts player lacks keyboard focus,
+    never pauses playback, and restores the user's cursor). Falls back to extended
+    VK_DOWN (0x28) when requested or if wheel fails.
+    """
     try:
         import win32gui
+        from tools.native_win32 import ensure_dpi_aware, get_visible_frame, press_chord, send_scroll
+        from tools.smart_pointer import WHEEL_REST_MS, borrow_pointer
         from tools.system_actions import _focus_window
 
+        ensure_dpi_aware()
         target = _find_video_browser_hwnd(hwnd) or hwnd
         if target and win32gui.IsWindow(target):
             _focus_window(target)
             time.sleep(0.08)
-            if force_wheel:
-                # Fallback when a plain Down key didn't advance a stuck ad.
-                try:
-                    sw, sh = pyautogui.size()
-                    left, top, right, bottom = win32gui.GetWindowRect(target)
-                    cx = max(60, min(sw - 60, (left + right) // 2))
-                    cy = max(60, min(sh - 60, (top + bottom) // 2))
-                    pyautogui.moveTo(cx, cy, duration=0.05)
-                    pyautogui.scroll(-900)
-                    return True
-                except Exception:
-                    pass
-        try:
-            pyautogui.press("down")
-            return True
-        except pyautogui.FailSafeException:
-            # Corner failsafe must never block Shorts scrolling: send VK_DOWN directly.
-            import win32api
-            import win32con
+            frame = get_visible_frame(target)
+            if frame is not None:
+                fx, fy, fw, fh = frame
+                cx = fx + fw // 2
+                cy = fy + fh // 2
+            else:
+                sw, sh = pyautogui.size()
+                cx, cy = sw // 2, sh // 2
 
-            win32api.keybd_event(win32con.VK_DOWN, 0, 0, 0)
-            time.sleep(0.03)
-            win32api.keybd_event(win32con.VK_DOWN, 0, win32con.KEYEVENTF_KEYUP, 0)
-            return True
+            # Primary: single wheel burst over the video player (works without player keyboard focus).
+            try:
+                borrow_pointer(
+                    cx,
+                    cy,
+                    lambda: send_scroll(-720 if not force_wheel else -1080),
+                    rest_ms=WHEEL_REST_MS,
+                    restore=True,
+                    wait_free=False,
+                )
+                return True
+            except Exception as exc:
+                log.debug("Shorts wheel scroll fallback to VK_DOWN: %s", exc)
+
+        # Fallback: extended Win32 VK_DOWN scan code (immune to PyAutoGUI corner fail-safe).
+        press_chord(0x28)
+        return True
     except Exception as exc:
         log.warning("Shorts mode scroll failed: %s", exc)
         return False
@@ -199,7 +225,7 @@ def _capture_and_save_jpeg() -> tuple[bytes, Path]:
     shot = ImageGrab.grab(all_screens=False)
     shot.thumbnail((960, 540), Image.Resampling.LANCZOS)
     buf = io.BytesIO()
-    shot.convert("RGB").save(buf, format="JPEG", quality=74)
+    shot.convert("RGB").save(buf, format="JPEG", quality=68)
     data = buf.getvalue()
     path = _shorts_captures_dir() / f"short_{int(time.time() * 1000)}.jpg"
     path.write_bytes(data)
@@ -207,8 +233,10 @@ def _capture_and_save_jpeg() -> tuple[bytes, Path]:
 
 
 def _is_red_bar_pixel(r: int, g: int, b: int) -> bool:
-    # Matches YouTube Shorts' red-to-magenta/pink gradient progress bar.
-    return r >= 130 and g <= 120 and (r - g) >= 65 and b <= (r - 15)
+    # Matches YouTube Shorts' full red-to-magenta/pink gradient progress bar.
+    if r >= 130 and g <= 120 and (r - g) >= 65 and b <= (r - 15):
+        return True
+    return r >= 165 and g <= 110 and (r - g) >= 75 and b <= (r + 10)
 
 
 def _is_track_pixel(r: int, g: int, b: int) -> bool:
@@ -328,11 +356,12 @@ def _compute_remaining_from_progress(
             return ai_rem, ai_conf, ""
         if 0.0 <= s <= 100.0 and 0.0 <= n <= 100.0:
             delta = n - s
-            if delta >= 2.0:
+            # Require a meaningful >= 5% move before extrapolating from AI-eyeballed bar numbers.
+            if delta >= 5.0:
                 rate = delta / elapsed_sec  # % per second
                 total_est = 100.0 / rate
                 rem = max(0.0, min(180.0, (100.0 - n) / rate))
-                conf = "high" if delta >= 6.0 else "medium"
+                conf = "high" if delta >= 10.0 else "medium"
                 return round(rem, 1), conf, f"bar {s:.0f}%→{n:.0f}% in {elapsed_sec:.1f}s (~{total_est:.0f}s total)"
             if n >= 95.0:
                 return 0.0, "high", f"bar at {n:.0f}%"
@@ -516,7 +545,7 @@ async def _shorts_loop(context: ToolContext) -> None:
     from tools.system_actions import _focus_window
 
     gemini_key = _resolve_gemini_key(context)
-    client = genai.Client(api_key=gemini_key)
+    client = genai.Client(api_key=gemini_key, http_options={"timeout": 10000})
     browser_hwnd = await asyncio.to_thread(_find_video_browser_hwnd, getattr(context, "target_hwnd", None))
     if browser_hwnd:
         await asyncio.to_thread(_focus_window, browser_hwnd)
@@ -525,8 +554,12 @@ async def _shorts_loop(context: ToolContext) -> None:
     prev_jpeg: bytes | None = None
     prev_ts: float = 0.0
     prev_bar: float | None = None
+    anchor_ts: float = 0.0
+    anchor_bar: float | None = None
     last_ad_jpeg: bytes | None = None
+    last_scroll_jpeg: bytes | None = None
     stuck_ad_streak = 0
+    stuck_scroll_streak = 0
     video_checks = 0
     last_cleanup = time.monotonic()
     overlay_cb = getattr(context, "overlay_control", None)
@@ -643,6 +676,19 @@ async def _shorts_loop(context: ToolContext) -> None:
 
                 last_ad_jpeg = None
                 stuck_ad_streak = 0
+                # Verify the previous scroll actually moved to a new video; retry with wheel if stuck.
+                if last_scroll_jpeg is not None:
+                    scroll_diff = await asyncio.to_thread(_jpeg_diff_pct, last_scroll_jpeg, jpeg)
+                    if scroll_diff < 5.0 and stuck_scroll_streak < 2:
+                        stuck_scroll_streak += 1
+                        log.info("Shorts scroll did not advance (diff=%.1f%%) — retrying with wheel (#%d)", scroll_diff, stuck_scroll_streak)
+                        await asyncio.to_thread(_focus_and_scroll_next_sync, browser_hwnd, force_wheel=True)
+                        if await _sleep_cancelable(1.2):
+                            break
+                        continue
+                    last_scroll_jpeg = None
+                    stuck_scroll_streak = 0
+
                 prev_jpeg = jpeg
                 prev_ts = cap_ts
                 prev_bar = await asyncio.to_thread(_measure_red_bar_pct, jpeg)
@@ -687,6 +733,28 @@ async def _shorts_loop(context: ToolContext) -> None:
                     break
                 continue
 
+            # Instant advance when the progress bar is already at the very end (>= 94%).
+            if curr_bar is not None and curr_bar >= 94.0:
+                log.info("Shorts NEAR-END detected (%.1f%%) — scrolling now", curr_bar)
+                _status("SHORTS · Next!")
+                last_scroll_jpeg = jpeg
+                ok = await asyncio.to_thread(_focus_and_scroll_next_sync, browser_hwnd)
+                if ok:
+                    _STATS["scrolls"] += 1
+                prev_jpeg = None
+                prev_ts = 0.0
+                prev_bar = None
+                video_checks = 0
+                sc = int(_STATS["scrolls"])
+                _emit_live(
+                    note=f"Reached end ({curr_bar:.0f}%) — scrolled to next (#{sc})",
+                    next_text="predicting next…",
+                    notch_text=f"SHORTS · {sc} scroll{'s' if sc != 1 else ''}",
+                )
+                if await _sleep_cancelable(1.2):
+                    break
+                continue
+
             # If the video already finished and looped back to the beginning, scroll right away.
             if prev_bar is not None and curr_bar is not None and prev_bar >= 70.0 and curr_bar <= 15.0:
                 log.info("Shorts LOOP detected (%.1f%% -> %.1f%%) — scrolling now", prev_bar, curr_bar)
@@ -709,51 +777,80 @@ async def _shorts_loop(context: ToolContext) -> None:
                 continue
 
             if prev_bar is not None and curr_bar is not None and (curr_bar - prev_bar) >= 1.5:
-                rate = (curr_bar - prev_bar) / elapsed
-                total_est = 100.0 / rate
-                rem = max(0.0, min(180.0, ((100.0 - curr_bar) / rate) + _SCROLL_BUFFER_SECONDS))
-                prev_jpeg = jpeg
-                prev_ts = cap_ts
-                detail = f"pixel bar {prev_bar:.1f}%→{curr_bar:.1f}% (total ~{total_est:.0f}s)"
-                prev_bar = curr_bar
-                video_checks += 1
-                _STATS["checks"] += 1
-                predicted_at = time.strftime("%H:%M:%S", time.localtime(time.time() + rem))
-                _STATS["last_decision"] = f"exact {rem:.1f}s left — {detail}"
-                log.info(
-                    "Shorts #%d PIXEL: rem=%.1fs (curr=%.1f%%, rate=%.2f%%/s, total=%.0fs, elapsed=%.2fs)",
-                    _STATS["checks"], rem, curr_bar, rate, total_est, elapsed,
-                )
-                # Mid-flight zero-cost re-check for longer videos (>12s left) to lock exact end.
-                if rem > 12.0 and video_checks < 5:
-                    recheck_wait = max(3.0, min(10.0, rem - 5.0))
-                    if await _countdown(recheck_wait, "refine", _STATS["last_decision"], predicted_at):
+                # Track cumulative anchored slope across the whole video for ~4x lower timing noise.
+                if anchor_bar is None or anchor_ts <= 0 or curr_bar < anchor_bar:
+                    anchor_bar = prev_bar
+                    anchor_ts = prev_ts
+                anchor_elapsed = max(0.5, cap_ts - anchor_ts)
+                anchor_delta = curr_bar - anchor_bar
+                if anchor_delta >= 3.0 and anchor_elapsed >= 2.0:
+                    rate = anchor_delta / anchor_elapsed
+                    base_label = f"bar {anchor_bar:.1f}%→{curr_bar:.1f}% over {anchor_elapsed:.1f}s"
+                else:
+                    rate = (curr_bar - prev_bar) / elapsed
+                    base_label = f"bar {prev_bar:.1f}%→{curr_bar:.1f}%"
+
+                # Reject impossible noisy spikes so we never scroll early on a 30s+ Short.
+                if _MIN_BAR_RATE <= rate <= _MAX_BAR_RATE:
+                    total_est = 100.0 / rate
+                    raw_rem = max(0.0, min(180.0, ((100.0 - curr_bar) / rate) + _SCROLL_BUFFER_SECONDS))
+                    proc_overhead = max(0.0, time.monotonic() - cap_ts)
+                    rem = max(0.0, raw_rem - proc_overhead)
+                    prev_jpeg = jpeg
+                    prev_ts = cap_ts
+                    detail = f"{base_label} (total ~{total_est:.0f}s)"
+                    prev_bar = curr_bar
+                    video_checks += 1
+                    _STATS["checks"] += 1
+                    predicted_at = time.strftime("%H:%M:%S", time.localtime(time.time() + rem))
+                    _STATS["last_decision"] = f"exact {rem:.1f}s left — {detail}"
+                    log.info(
+                        "Shorts #%d PIXEL: rem=%.1fs (curr=%.1f%%, rate=%.2f%%/s, total=%.0fs, span=%.2fs)",
+                        _STATS["checks"], rem, curr_bar, rate, total_est, anchor_elapsed,
+                    )
+                    # Mid-flight zero-cost re-check for longer videos (>12s left) to lock exact end.
+                    if rem > 12.0 and video_checks < 5:
+                        recheck_wait = max(3.0, min(10.0, rem - 5.0))
+                        if await _countdown(recheck_wait, "refine", _STATS["last_decision"], predicted_at):
+                            break
+                        continue
+                    if rem >= 0.8:
+                        if await _countdown(rem, "scroll", _STATS["last_decision"], predicted_at):
+                            break
+                    if _STOP_EVENT.is_set():
+                        break
+                    _status("SHORTS · Next!")
+                    last_scroll_jpeg = jpeg
+                    ok = await asyncio.to_thread(_focus_and_scroll_next_sync, browser_hwnd)
+                    if ok:
+                        _STATS["scrolls"] += 1
+                    prev_jpeg = None
+                    prev_ts = 0.0
+                    prev_bar = None
+                    anchor_ts = 0.0
+                    anchor_bar = None
+                    video_checks = 0
+                    sc = int(_STATS["scrolls"])
+                    _emit_live(
+                        note=f"Scrolled to next video (#{sc}) at exact end" if ok else "Scroll failed — retrying…",
+                        next_text="predicting next…",
+                        notch_text=f"SHORTS · {sc} scroll{'s' if sc != 1 else ''}",
+                    )
+                    if await _sleep_cancelable(1.2):
                         break
                     continue
-                if rem >= 0.8:
-                    if await _countdown(rem, "scroll", _STATS["last_decision"], predicted_at):
-                        break
-                if _STOP_EVENT.is_set():
-                    break
-                _status("SHORTS · Next!")
-                ok = await asyncio.to_thread(_focus_and_scroll_next_sync, browser_hwnd)
-                if ok:
-                    _STATS["scrolls"] += 1
-                prev_jpeg = None
-                prev_ts = 0.0
-                prev_bar = None
-                video_checks = 0
-                sc = int(_STATS["scrolls"])
-                _emit_live(
-                    note=f"Scrolled to next video (#{sc}) at exact end" if ok else "Scroll failed — retrying…",
-                    next_text="predicting next…",
-                    notch_text=f"SHORTS · {sc} scroll{'s' if sc != 1 else ''}",
-                )
-                if await _sleep_cancelable(1.2):
-                    break
-                continue
 
             diff = await asyncio.to_thread(_jpeg_diff_pct, prev_jpeg, jpeg)
+            # Zero-cost paused/buffering detection: don't burn Gemini calls on a frozen video.
+            if diff < 0.8 and (prev_bar is None or curr_bar is None or abs(curr_bar - prev_bar) < 0.5):
+                _STATS["last_decision"] = "Video appears paused/buffering — waiting…"
+                _emit_live(note=_STATS["last_decision"], next_text="waiting for play…", notch_text="SHORTS · paused")
+                prev_jpeg = jpeg
+                prev_ts = cap_ts
+                prev_bar = curr_bar
+                if await _sleep_cancelable(2.5):
+                    break
+                continue
             note = (
                 f"Image 1 was taken EXACTLY {elapsed:.2f} seconds before Image 2. "
                 f"Pixel change between them: ~{diff:.1f}%."
@@ -834,9 +931,10 @@ async def _shorts_loop(context: ToolContext) -> None:
                 _STATS["checks"], actual_wait, rem, ai_elapsed, conf, bar_note or "no-bar", reason,
             )
 
-            # For long videos (>25s) with low/medium confidence, refine once ~10s before predicted end.
-            if actual_wait > 25.0 and conf != "high" and video_checks < 2:
-                refine_wait = max(4.0, actual_wait - 10.0)
+            # For AI fallback predictions > 18s, NEVER sleep 100s+ blindly: re-check in 6s so
+            # the exact Python pixel tracker locks onto the real progress bar!
+            if actual_wait > 18.0 and (conf != "high" or actual_wait > 60.0):
+                refine_wait = 6.0
                 if await _countdown(refine_wait, "refine", _STATS["last_decision"], predicted_at):
                     break
                 continue

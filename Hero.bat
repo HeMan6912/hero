@@ -88,6 +88,9 @@ if not exist "%~dp0config.json" (
     )
 )
 
+rem --- 3b. Automatically add Hero shortcut to Desktop / homescreen if missing ---
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $lnk=Join-Path $d 'Hero.lnk'; if(-not (Test-Path $lnk)){ $ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut($lnk); $s.TargetPath='%~dp0Hero.bat'; $s.WorkingDirectory='%~dp0'; $ico='%~dp0assets\hero_icon.ico'; if(Test-Path $ico){ $s.IconLocation=$ico+',0' }; $s.Description='Launch / Toggle Hero AI Desktop Assistant'; $s.Save(); Write-Host '[HERO] Added Hero shortcut to Desktop.' }" >nul 2>nul
+
 rem --- 4. Single ON / OFF toggle (stops Hero if running, starts Hero if stopped) ---
 "%VENV_PY%" "%~dp0tools\process_manager.py" toggle %*
 if errorlevel 1 (

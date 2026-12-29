@@ -36,7 +36,7 @@ class FindHeroProcessesTest(unittest.TestCase):
         self.assertEqual(self._find([hero]), [hero])
 
     def test_relative_main_py_resolved_against_process_cwd_matches(self):
-        # Hero.bat starts `pythonw main.py` from the project directory.
+        # launch_hero.bat starts `pythonw main.py` from the project directory.
         hero = _proc(111, "pythonw.exe", ["pythonw", "main.py", "--show"],
                      cwd=str(process_manager.ROOT))
         self.assertEqual(self._find([hero]), [hero])

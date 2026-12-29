@@ -52,6 +52,12 @@ from tools.shorts_mode import shorts_mode
 from tools.handsfree_mode import handsfree_mode
 from tools.power_suite import app_shortcuts, autopilot_routine, find_and_act, quick_media_pdf
 from tools.command_pack_500 import command_pack
+from tools.opensky_features import check_my_computer, opensky_label, repeat_scroll, workflow_runner
+from tools.multiclick_loop import multiclick_loop
+from tools.paint_draw import draw_on_paint
+from tools.paint_mode import paint_mode
+from tools.macro_recorder import macro_recorder
+from tools.open_in_tools import open_in_context
 from tools.notch_features import coding_sessions
 from tools.productivity_tools import (
     arduino_tool,
@@ -311,7 +317,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
     ))
     registry.register(ToolSpec(
         name="play_music",
-        description="Find a song in the user's Music folder and open it in the default player; playback itself is not verified. Opens a random track when no song is named.",
+        description="Find a song in the user's music collection (Music folder) and open it in the default player; playback itself is not verified. Opens a random track when no song is named.",
         parameters={
             "type": "object",
             "properties": {
@@ -1057,7 +1063,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
                     "enum": [
                         "start", "stop", "status", "show_grid", "hide_grid", "reset_grid", "zoom_out",
                         "zoom_cell", "click_cell", "double_click_cell", "triple_click_cell",
-                        "right_click_cell", "middle_click_cell", "drag_cells", "drag_dir", "draw",
+                        "right_click_cell", "middle_click_cell", "hover_cell", "multi_click_cells", "drag_cells", "drag_dir", "draw",
                         "click", "double_click", "triple_click", "right_click", "middle_click",
                         "mouse_down", "mouse_up", "move", "jump", "goto_folder", "scroll", "auto_scroll",
                         "stop_scroll", "shortcut",
@@ -1077,7 +1083,7 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
         name="find_and_act",
         description=(
             "Smart file search across user folders (Downloads, Desktop, Documents, Pictures, "
-            "Videos, Music, OneDrive folders) by keyword, file type, or recency (days), with "
+            "Videos, Music) by keyword, file type, or recency (days), with "
             "instant actions: find, open, reveal, copy_path, or zip."
         ),
         parameters={
@@ -1168,5 +1174,150 @@ def create_registry(cfg: ConfigModel, data_dir: Path) -> tuple[ToolRegistry, Loc
             "required": ["action"],
         },
         handler=command_pack,
+    ))
+    registry.register(ToolSpec(
+        name="check_my_computer",
+        description=(
+            "Run local non-destructive readiness checks (display size & DPI scale, screen capture, "
+            "active window focus, pointer control, RAM/battery, and AI provider config)."
+        ),
+        parameters={"type": "object", "properties": {}, "required": []},
+        handler=check_my_computer,
+    ))
+    registry.register(ToolSpec(
+        name="opensky_label",
+        description="Display an instant floating label banner on screen (works offline, auto-dismisses).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Short label text to show on screen."},
+                "duration_ms": {"type": "integer", "description": "Auto-hide delay in milliseconds."},
+            },
+            "required": ["text"],
+        },
+        handler=opensky_label,
+    ))
+    registry.register(ToolSpec(
+        name="repeat_scroll",
+        description="Scroll a little more in the most recent scroll direction (within 15 seconds).",
+        parameters={
+            "type": "object",
+            "properties": {
+                "amount": {"type": "integer", "description": "Scroll amount (80..1200)."},
+            },
+            "required": [],
+        },
+        handler=repeat_scroll,
+    ))
+    registry.register(ToolSpec(
+        name="workflow_runner",
+        description=(
+            "Save, list, delete, or run reusable parameterized multi-step workflows with "
+            "{{var}} placeholders stored in workflows.json."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["save", "run", "list", "delete"]},
+                "name": {"type": "string", "description": "Workflow name (letters, numbers, hyphens)."},
+                "steps": {"type": "array", "items": {"type": "string"}, "description": "1..8 local command step templates."},
+                "variables": {"type": "object", "description": "Key-value map for {{var}} placeholders."},
+                "value": {"type": "string", "description": "Single shortcut value for the first {{var}}."},
+            },
+            "required": ["action"],
+        },
+        handler=workflow_runner,
+    ))
+    registry.register(ToolSpec(
+        name="multiclick_loop",
+        description=(
+            "AI Vision multiclick loop: takes one screenshot, asks AI to locate and click the 1st target, "
+            "takes a verification screenshot, and reuses that exact verification screenshot for each next target "
+            "in a loop (N+1 screenshots for N clicks, no confirmation prompts)."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "targets": {
+                    "type": "string",
+                    "description": "Comma/then-separated target names in click order, e.g. 'Settings, Wi-Fi, Bluetooth'.",
+                },
+                "settle_sec": {"type": "number", "description": "Wait after each click before verification screenshot (default 0.55)."},
+            },
+            "required": ["targets"],
+        },
+        handler=multiclick_loop,
+    ))
+    registry.register(ToolSpec(
+        name="draw_on_paint",
+        description=(
+            "Open or focus Microsoft Paint and draw shapes, composite sketches (house, sun, stickman, tree, "
+            "flower, car), or any AI-generated line-art subject smoothly on the canvas."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "subject": {"type": "string", "description": "What to draw on Paint, e.g. 'house', 'star', 'cat', 'rocket'."},
+                "size": {"type": "integer", "description": "Approximate drawing size in pixels (default 300)."},
+            },
+            "required": ["subject"],
+        },
+        handler=draw_on_paint,
+    ))
+    registry.register(ToolSpec(
+        name="paint_mode",
+        description=(
+            "Full interactive Microsoft Paint Mode: start/stop/status, color switching, tool switching "
+            "(pencil, fill bucket, text, eraser, picker, magnifier, brush size), auto-fill, clear/undo/redo/new/grid/rulers, "
+            "write text, multi-object scene composer, auto-save drawing, connected contour image tracing, "
+            "and emergency stop drawing."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["start", "stop", "stop_drawing", "status", "shortcuts", "color", "tool", "canvas", "uia_button", "shape", "brush_type", "rotate", "fill", "write", "save", "trace", "draw"],
+                },
+                "value": {"type": "string", "description": "Color name, tool name, text, filename, image path, or drawing prompt."},
+            },
+            "required": ["action"],
+        },
+        handler=paint_mode,
+    ))
+    registry.register(ToolSpec(
+        name="macro_recorder",
+        description=(
+            "Live mouse macro recorder: record real left/right/middle clicks with timing, "
+            "stop and save to macros.json, replay smoothly, list, or delete saved macros."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "action": {"type": "string", "enum": ["start", "stop", "play", "list", "delete", "status"]},
+                "name": {"type": "string", "description": "Optional macro name."},
+            },
+            "required": ["action"],
+        },
+        handler=macro_recorder,
+    ))
+    registry.register(ToolSpec(
+        name="open_in_context",
+        description=(
+            "Open the active File Explorer folder (or an explicit path) in Windows Terminal, "
+            "PowerShell, CMD, VS Code, Antigravity, Cursor, Explorer, or copy its path."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "app": {
+                    "type": "string",
+                    "enum": ["terminal", "powershell", "cmd", "vscode", "antigravity", "cursor", "explorer", "copy_path"],
+                },
+                "path": {"type": "string", "description": "Optional explicit folder path."},
+            },
+            "required": ["app"],
+        },
+        handler=open_in_context,
     ))
     return registry, index

@@ -7,11 +7,24 @@ from __future__ import annotations
 import math
 import sys
 import time
+from pathlib import Path
 
 import psutil
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QRectF, QTimer, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QRadialGradient
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPixmap, QRadialGradient
 from PyQt6.QtWidgets import QLabel, QWidget
+
+_LOGO_PATH = Path(__file__).resolve().parents[2] / "assets" / "hero_logo_mark.png"
+_LOGO_PIXMAP: QPixmap | None = None
+
+
+def _get_logo_pixmap() -> QPixmap | None:
+    global _LOGO_PIXMAP
+    if _LOGO_PIXMAP is None and _LOGO_PATH.is_file():
+        pm = QPixmap(str(_LOGO_PATH))
+        if not pm.isNull():
+            _LOGO_PIXMAP = pm
+    return _LOGO_PIXMAP
 
 _ACCENT = "#7aa2f7"
 _VIOLET = "#bb9af7"
@@ -77,40 +90,61 @@ class GlowOrb(_IdleAware, QWidget):
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         c = QPointF(self.width() / 2, self.height() / 2)
         r = min(self.width(), self.height()) / 2 - 1
         base = QColor(
-            {"idle": _ACCENT, "thinking": _VIOLET, "streaming": _CYAN}.get(
-                self._mode, _ACCENT
+            {"idle": _CYAN, "thinking": _VIOLET, "streaming": _ACCENT}.get(
+                self._mode, _CYAN
             )
         )
-        pulse = 0.7 + 0.3 * (
-            0.5 + 0.5 * math.sin(self._phase * (2 if self._mode == "idle" else 6))
+        pulse = 0.65 + 0.35 * (
+            0.5 + 0.5 * math.sin(self._phase * (2.2 if self._mode == "idle" else 6.0))
         )
+        # Soft pulsing neon aura behind the floating transparent H logo
         p.setPen(Qt.PenStyle.NoPen)
-        glow = QRadialGradient(c, r)
-        glow.setColorAt(0.0, QColor(base.red(), base.green(), base.blue(), int(190 * pulse)))
-        glow.setColorAt(0.55, QColor(base.red(), base.green(), base.blue(), int(80 * pulse)))
+        glow = QRadialGradient(c, r * 1.05)
+        glow.setColorAt(0.0, QColor(base.red(), base.green(), base.blue(), int(155 * pulse)))
+        glow.setColorAt(0.55, QColor(base.red(), base.green(), base.blue(), int(60 * pulse)))
         glow.setColorAt(1.0, QColor(base.red(), base.green(), base.blue(), 0))
         p.setBrush(glow)
-        p.drawEllipse(c, r, r)
-        core = QRadialGradient(c, r * 0.45)
-        core.setColorAt(0, QColor("#ffffff"))
-        core.setColorAt(1, base)
-        p.setBrush(core)
-        p.drawEllipse(c, r * 0.38, r * 0.38)
+        p.drawEllipse(c, r * 1.05, r * 1.05)
+
+        pm = _get_logo_pixmap()
+        if pm is not None:
+            # Smooth breathing scale + gentle floating sway (zero background!)
+            scale = 0.80 + 0.08 * math.sin(self._phase * (1.8 if self._mode == "idle" else 4.5))
+            sway_deg = math.sin(self._phase * (1.2 if self._mode == "idle" else 3.2)) * (
+                3.5 if self._mode == "idle" else 8.0
+            )
+            logo_side = min(self.width(), self.height()) * scale
+            aspect = pm.width() / max(1, pm.height())
+            lw = logo_side * aspect if aspect < 1.0 else logo_side
+            lh = logo_side if aspect < 1.0 else logo_side / aspect
+            p.save()
+            p.translate(c)
+            p.rotate(sway_deg)
+            p.drawPixmap(QRectF(-lw / 2, -lh / 2, lw, lh), pm, QRectF(pm.rect()))
+            p.restore()
+        else:
+            core = QRadialGradient(c, r * 0.45)
+            core.setColorAt(0, QColor("#ffffff"))
+            core.setColorAt(1, base)
+            p.setBrush(core)
+            p.drawEllipse(c, r * 0.38, r * 0.38)
+
         if self._mode != "idle":
-            pen = QPen(QColor(base.red(), base.green(), base.blue(), 170))
-            pen.setWidthF(max(1.2, r * 0.12))
+            pen = QPen(QColor(base.red(), base.green(), base.blue(), 195))
+            pen.setWidthF(max(1.3, r * 0.11))
             pen.setCapStyle(Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            start = int(math.degrees(self._phase)) % 360
-            ring = r * 0.78
+            start = int(math.degrees(self._phase * 2.0)) % 360
+            ring = r * 0.90
             p.drawArc(
                 QRectF(c.x() - ring, c.y() - ring, ring * 2, ring * 2),
                 start * 16,
-                120 * 16,
+                110 * 16,
             )
         p.end()
 
